@@ -465,6 +465,8 @@ pub struct Look {
     pub marquee: bool,
     pub saving: Saving,
     pub album_colour: bool,
+    /// Glide the hover highlight between neighbouring buttons; when off, highlight appears directly under the pointer.
+    pub hover_slide: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -1123,6 +1125,7 @@ impl Default for Look {
             saving: Saving::Windows,
             marquee: true,
             album_colour: true,
+            hover_slide: true,
         }
     }
 }
