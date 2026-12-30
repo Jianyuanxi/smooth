@@ -713,7 +713,7 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                     let detail = symbol_text(st, *s).unwrap_or_default();
                     let label = match s {
                         Symbol::Microphone => tr("Microphone"),
-                        Symbol::Camera => tr("Camera"),
+                        Symbol::Camera => tr("Camera in use"),
                         Symbol::Network => tr("Network"),
                         Symbol::Sound => tr("Sound"),
                         Symbol::Battery => tr("Battery"),
