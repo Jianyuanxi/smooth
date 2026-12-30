@@ -1780,6 +1780,24 @@ impl App {
                 }
                 st.apps = v;
                 self.mend_pins();
+                if first {
+                    let cached = self.st.icons.borrow();
+                    let mut wanted = self.st.wanted.borrow_mut();
+                    let mut ask = |id: &str| {
+                        if !id.is_empty() && !cached.contains_key(id) {
+                            wanted.insert(id.to_string());
+                        }
+                    };
+                    for pin in &self.st.start_pins().0 {
+                        match pin {
+                            smooth_core::start::Pin::App(id) => ask(id),
+                            smooth_core::start::Pin::Folder(f) => f.apps.iter().take(4).for_each(|id| ask(id)),
+                        }
+                    }
+                    for app in self.st.apps.iter().take(24) {
+                        ask(&app.id);
+                    }
+                }
                 self.windows();
                 self.refresh_search();
                 self.dirty |= topic::APPS | topic::SEARCH;
