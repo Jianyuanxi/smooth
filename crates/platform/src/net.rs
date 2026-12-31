@@ -15,6 +15,8 @@ use windows::Devices::Radios::*;
 use windows::Foundation::TypedEventHandler;
 use windows::Networking::Connectivity::*;
 use windows::Win32::Foundation::*;
+use windows::Win32::NetworkManagement::IpHelper::{GetBestInterface, GetIfEntry2, NotifyRouteChange, IF_TYPE_IEEE80211, IF_TYPE_SOFTWARE_LOOPBACK, MIB_IF_ROW2};
+use windows::Win32::NetworkManagement::Ndis::IfOperStatusUp;
 use windows::Win32::NetworkManagement::WiFi::*;
 use windows::Win32::System::Registry::{RegNotifyChangeKeyValue, RegOpenKeyExW, HKEY, HKEY_LOCAL_MACHINE, KEY_NOTIFY, REG_NOTIFY_CHANGE_LAST_SET};
 
@@ -207,13 +209,84 @@ fn watch_airplane(tx: Sender<Cmd>) {
     crate::util::thread("airplane", move || while unsafe { RegNotifyChangeKeyValue(HKEY(k as _), false, REG_NOTIFY_CHANGE_LAST_SET, None, false) }.is_ok() && tx.send(Cmd::Refresh).is_ok() {});
 }
 
+/// Wake on IPv4 routing-table changes so virtual/TUN adapters (Wintun, WireGuard, Clash/Xray TUN)
+/// update the status icon immediately instead of waiting for Windows NCSI to re-probe.
+fn watch_routes(tx: Sender<Cmd>) {
+    crate::util::thread("routes", move || loop {
+        let mut h = HANDLE::default();
+        if unsafe { NotifyRouteChange(&mut h, std::ptr::null()) } != NO_ERROR.0 {
+            break;
+        }
+        // Coalesce bursty route edits when a TUN adapter comes up or down.
+        std::thread::sleep(Duration::from_millis(150));
+        if tx.send(Cmd::Refresh).is_err() {
+            break;
+        }
+    });
+}
+
+/// Active adapter owning the default IPv4 route, returning `(is_wireless, alias)`.
+fn default_route_adapter() -> Option<(bool, String)> {
+    let mut index = 0u32;
+    let dest = u32::from_ne_bytes([8, 8, 8, 8]);
+    if unsafe { GetBestInterface(dest, &mut index) } != NO_ERROR.0 || index == 0 {
+        return None;
+    }
+    let mut row = MIB_IF_ROW2 { InterfaceIndex: index, ..Default::default() };
+    if unsafe { GetIfEntry2(&mut row) } != NO_ERROR || row.OperStatus != IfOperStatusUp {
+        return None;
+    }
+    if row.Type == IF_TYPE_SOFTWARE_LOOPBACK {
+        return None;
+    }
+    let wireless = row.Type == IF_TYPE_IEEE80211;
+    let alias = crate::util::text(&row.Alias);
+    Some((wireless, alias))
+}
+
+fn apply_route_override(n: &mut Net, route: Option<(bool, String)>, fallback_wifi: Option<&str>) {
+    let Some((wireless, alias)) = route else { return };
+    if !wireless && n.wireless {
+        // A wired or TUN adapter already owns the default route while NCSI still reports Wi-Fi.
+        n.wireless = false;
+        if !alias.is_empty() {
+            n.name = alias;
+        }
+    } else if wireless && !n.wireless {
+        // The default route already returned to Wi-Fi while NCSI still caches the old TUN adapter.
+        n.wireless = true;
+        if let Some(ssid) = fallback_wifi.filter(|s| !s.is_empty()) {
+            n.name = ssid.to_string();
+        }
+    }
+}
+
 fn status(n: &mut Net) {
     (n.online, n.name, n.wireless, n.bars) = (false, String::new(), false, 0);
-    let Ok(p) = NetworkInformation::GetInternetConnectionProfile() else { return };
-    n.online = p.GetNetworkConnectivityLevel().is_ok_and(|l| l == NetworkConnectivityLevel::InternetAccess);
-    n.wireless = p.IsWlanConnectionProfile().unwrap_or(false);
-    n.name = p.ProfileName().map(|s| s.to_string()).unwrap_or_default();
-    n.bars = p.GetSignalBars().and_then(|b| b.Value()).unwrap_or(4).min(4);
+    if let Ok(p) = NetworkInformation::GetInternetConnectionProfile() {
+        n.online = p.GetNetworkConnectivityLevel().is_ok_and(|l| l == NetworkConnectivityLevel::InternetAccess);
+        n.wireless = p.IsWlanConnectionProfile().unwrap_or(false);
+        n.name = p.ProfileName().map(|s| s.to_string()).unwrap_or_default();
+        n.bars = p.GetSignalBars().and_then(|b| b.Value()).unwrap_or(4).min(4);
+    }
+    let mut fallback_wifi = None;
+    if !n.wireless {
+        if let Ok(all) = NetworkInformation::GetConnectionProfiles() {
+            for p in all {
+                if p.IsWlanConnectionProfile().unwrap_or(false) && p.GetNetworkConnectivityLevel().is_ok_and(|l| l != NetworkConnectivityLevel::None) {
+                    if let Ok(name) = p.ProfileName() {
+                        let s = name.to_string();
+                        if !s.is_empty() {
+                            fallback_wifi = Some(s);
+                            n.bars = p.GetSignalBars().and_then(|b| b.Value()).unwrap_or(4).min(4);
+                            break;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    apply_route_override(n, default_route_adapter(), fallback_wifi.as_deref());
 }
 
 struct Entry {
@@ -542,6 +615,7 @@ pub fn start(post: Post<Net>, changed: Post<()>) -> Sender<Cmd> {
             std::mem::forget(r);
         }
         watch_airplane(own.clone());
+        watch_routes(own.clone());
         let mut hush = Hush::default();
         let mut flight = false;
         let mut watch = Watch::default();
@@ -896,5 +970,15 @@ mod tests {
         assert_eq!(n.failed, None);
         n.joined("new", true);
         assert_eq!((n.joining, n.failed), (None, None));
+    }
+    #[test]
+    fn default_route_override_switches_icon_without_waiting_for_ncsi() {
+        let mut n = Net { online: true, name: "HomeWiFi".into(), wireless: true, bars: 4, ..Default::default() };
+        apply_route_override(&mut n, Some((false, "xray_tun".into())), None);
+        assert!(!n.wireless);
+        assert_eq!(n.name, "xray_tun");
+        apply_route_override(&mut n, Some((true, "WLAN".into())), Some("HomeWiFi"));
+        assert!(n.wireless);
+        assert_eq!(n.name, "HomeWiFi");
     }
 }
