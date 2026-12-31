@@ -382,6 +382,13 @@ pub fn icon(id: &str, px: i32, light: bool) -> Option<Pixels> {
     if let Some(p) = bare(id, px, light) {
         return Some(image::trim(p));
     }
+    // Some desktop apps (e.g. Ollama) ship an `.exe` with no embedded icon and put their real icon
+    // on their Start Menu `.lnk` (or a sibling `app.ico`).
+    if id.to_lowercase().ends_with(".exe") && !has_icon(id) {
+        if let Some(p) = shortcut_icon_for_exe(id, px) {
+            return Some(image::trim(p));
+        }
+    }
     unsafe {
         let it = item(id).ok()?;
         if let Some(p) = drawn(&it, px) {
@@ -392,6 +399,54 @@ pub fn icon(id: &str, px: i32, light: bool) -> Option<Pixels> {
         let p = image::from_hbitmap(b);
         let _ = DeleteObject(b.into());
         p.map(image::trim)
+    }
+}
+
+/// Find a custom icon for an `.exe` that has no embedded icon resource: first look for a Start Menu
+/// shortcut targeting it (which carries `IconLocation`), then fall back to a sibling `app.ico`.
+fn shortcut_icon_for_exe(exe: &str, px: i32) -> Option<Pixels> {
+    let roots = [std::env::var_os("APPDATA"), std::env::var_os("PROGRAMDATA")];
+    for root in roots.into_iter().flatten() {
+        let base = PathBuf::from(root).join(r"Microsoft\Windows\Start Menu\Programs");
+        let mut stack = vec![(base, 0u8)];
+        while let Some((dir, depth)) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).into_iter().flatten().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    if depth < 2 {
+                        stack.push((path, depth + 1));
+                    }
+                    continue;
+                }
+                if !path.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) {
+                    continue;
+                }
+                let lnk = path.to_string_lossy();
+                let target = resolve_link_target(&lnk).unwrap_or_else(|| behind(&lnk).0);
+                if target.eq_ignore_ascii_case(exe) && has_icon(&lnk) {
+                    if let Ok(it) = item(&lnk) {
+                        if let Some(p) = drawn(&it, px) {
+                            return Some(p);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    let sibling = Path::new(exe).parent()?.join("app.ico");
+    sibling.is_file().then(|| in_file(&HSTRING::from(sibling.as_os_str()), 0, px)).flatten()
+}
+
+/// Resolve a `.lnk` file's current target path through `IShellLinkW`, which follows redirected
+/// known folders even when `PKEY_Link_TargetParsingPath` still holds an older path.
+fn resolve_link_target(lnk: &str) -> Option<String> {
+    unsafe {
+        let link: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_INPROC_SERVER).ok()?;
+        link.cast::<IPersistFile>().ok()?.Load(&HSTRING::from(lnk), windows::Win32::System::Com::STGM_READ).ok()?;
+        let mut buf = [0u16; 1024];
+        link.GetPath(&mut buf, std::ptr::null_mut(), 0).ok()?;
+        let target = crate::util::text(&buf);
+        (!target.is_empty()).then_some(target)
     }
 }
 /// Is there an icon in this program, or in what a shortcut names? Some only give one to their windows.
@@ -662,12 +717,17 @@ fn pin(list: &[u8]) -> Option<Shortcut> {
     shortcut_of(&unsafe { SHCreateItemFromIDList(list.as_ptr() as *const ITEMIDLIST) }.ok()?)
 }
 fn shortcut_of(i: &IShellItem2) -> Option<Shortcut> {
-    let target = prop(i, &PKEY_Link_TargetParsingPath);
+    let file = unsafe { i.GetDisplayName(SIGDN_FILESYSPATH) }.map(take).unwrap_or_default();
+    let mut target = prop(i, &PKEY_Link_TargetParsingPath);
+    if !file.is_empty() && (target.is_empty() || !Path::new(&target).exists()) {
+        if let Some(resolved) = resolve_link_target(&file).filter(|p| Path::new(p).exists()) {
+            target = resolved;
+        }
+    }
     let mut id = prop(i, &PKEY_AppUserModel_ID);
     if id.is_empty() {
         id = target.clone();
     }
-    let file = unsafe { i.GetDisplayName(SIGDN_FILESYSPATH) }.map(take).unwrap_or_default();
     if id.is_empty() {
         id = file.clone();
     }
