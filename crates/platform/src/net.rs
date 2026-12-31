@@ -147,6 +147,8 @@ pub struct Watch {
 #[derive(Clone, Debug)]
 pub enum Cmd {
     Refresh,
+    /// Lightweight refresh after an IPv4 route edit (e.g. TUN up/down): updates active adapter without touching radios or triggering a Wi-Fi scan.
+    RouteChanged,
     /// Look around for Wi-Fi networks.
     Scan,
     Scanned(Instant),
@@ -219,7 +221,7 @@ fn watch_routes(tx: Sender<Cmd>) {
         }
         // Coalesce bursty route edits when a TUN adapter comes up or down.
         std::thread::sleep(Duration::from_millis(150));
-        if tx.send(Cmd::Refresh).is_err() {
+        if tx.send(Cmd::RouteChanged).is_err() {
             break;
         }
     });
@@ -627,6 +629,16 @@ pub fn start(post: Post<Net>, changed: Post<()>) -> Sender<Cmd> {
         let mut attempts = Attempts::default();
         let mut cmd = Cmd::Refresh;
         loop {
+            if matches!(cmd, Cmd::RouteChanged) {
+                status(&mut net);
+                if last.as_ref() != Some(&net) {
+                    last = Some(net.clone());
+                    post(net.clone());
+                }
+                let Some(c) = Scan::next(&rx, pending.as_ref().map(|s| s.notice.until)) else { break };
+                cmd = c;
+                continue;
+            }
             let mut scan = matches!(cmd, Cmd::Scan);
             let mut devices = matches!(cmd, Cmd::Devices);
             net.switched += matches!(cmd, Cmd::WifiPower(_) | Cmd::BluetoothPower(_) | Cmd::Airplane(_) | Cmd::Hotspot(_)) as u32;
