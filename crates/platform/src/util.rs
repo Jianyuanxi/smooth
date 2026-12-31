@@ -498,13 +498,18 @@ fn for_dialogs() {
 /// Bring a window to the front and give it the keyboard.
 pub fn foreground(w: HWND) {
     unsafe {
-        // Windows grants the right to do so to whoever sent the last input. While some games run it takes no input from
-        // programs; then only the way Alt+Tab goes is open.
+        // Windows grants the right to do so to whoever sent the last input. While some games or Qt/layered apps
+        // hold focus or foreground lock, `SetForegroundWindow` can silently fail or fail to raise the target in
+        // Z-order; fall back to `SwitchToThisWindow` (the same path Windows Alt+Tab uses) and `BringWindowToTop`.
         let nothing = [INPUT { r#type: INPUT_MOUSE, ..Default::default() }];
-        if SendInput(&nothing, size_of::<INPUT>() as i32) == 1 {
-            let _ = SetForegroundWindow(w);
-        } else if !SetForegroundWindow(w).as_bool() {
+        let _ = SendInput(&nothing, size_of::<INPUT>() as i32);
+        let ok = SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w;
+        if !ok {
             SwitchToThisWindow(w, true);
+            if GetForegroundWindow() != w {
+                let _ = BringWindowToTop(w);
+                let _ = SetForegroundWindow(w);
+            }
         }
     }
 }

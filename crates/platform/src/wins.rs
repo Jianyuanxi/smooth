@@ -318,8 +318,11 @@ pub fn activate(h: isize) {
 }
 /// Give it the keyboard, whatever state it is in.
 pub fn front(h: isize) {
-    // Bring its open dialog, if there is one.
-    crate::util::foreground(unsafe { GetLastActivePopup(hwnd(h)) });
+    // Bring its open visible dialog, if there is one; skip invisible owned helper popups (e.g. Qt/WeChat).
+    let w = hwnd(h);
+    let popup = unsafe { GetLastActivePopup(w) };
+    let target = if !popup.is_invalid() && unsafe { IsWindowVisible(popup).as_bool() } { popup } else { w };
+    crate::util::foreground(target);
 }
 
 /// Move what is maximised to the room there is now, for each screen: its number, the old room and the new one. Windows does that by
