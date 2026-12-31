@@ -427,7 +427,7 @@ pub fn battery_color(b: &smooth_platform::power::Battery, c: &Palette, rest: Col
         c.bad
     } else if b.saver {
         c.warn
-    } else if b.charging {
+    } else if b.charging && b.percent < 100 {
         c.good
     } else {
         rest
@@ -515,13 +515,13 @@ pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, col: 
     }
 }
 
-/// Full-pill duotone battery with smooth charging bolt slide/scale/fade entrance (Scheme E).
+/// Full-pill duotone battery with top-perched half-in/half-out bolt dropping in from above (Scheme E + Win11 25H2).
 pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color, charge_anim: f32) {
-    let body = rect(r.x + 0.5, r.cy() - 5.5, 18.5, 11.0);
+    let body = rect(r.x + 0.5, r.cy() - 4.8, 18.5, 11.0);
     ui.p.fill(body, 5.5, col.alpha(0.20));
     ui.p.stroke(body, 5.5, 1.15, col.alpha(0.55));
     // Positive terminal dot.
-    ui.p.circle(body.right() + 2.0, r.cy(), 1.3, col.alpha(0.65));
+    ui.p.circle(body.right() + 2.0, body.cy(), 1.3, col.alpha(0.65));
     let inner = body.inset(2.0, 2.0);
     let pct = (b.percent as f32 / 100.0).clamp(0.0, 1.0);
     if b.percent > 0 {
@@ -530,10 +530,13 @@ pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery
     }
     let t = charge_anim.clamp(0.0, 1.0);
     if t > 0.02 {
-        let bolt_col = if b.percent >= 45 { ui.c.on_accent } else { text_col };
-        let size = 7.2 * (0.45 + 0.55 * t);
-        let y_off = (1.0 - t) * 3.2;
-        ui.p.icon(g::BOLT, body.offset(0.0, y_off), size, bolt_col.alpha(t));
+        // Perched half above / half inside the top rim; drops down from above on plug-in.
+        let scale = 0.65 + 0.35 * t;
+        let y_pos = body.y + 0.8 - (1.0 - t) * 5.0;
+        let halo = ui.c.tint.0.alpha(0.92 * t);
+        ui.p.circle(body.cx(), y_pos, 3.8 * scale, halo);
+        let bolt_box = rect(body.cx() - 5.0, y_pos - 5.0, 10.0, 10.0);
+        ui.p.icon(g::BOLT, bolt_box, 8.4 * scale, text_col.alpha(t));
     }
 }
 
