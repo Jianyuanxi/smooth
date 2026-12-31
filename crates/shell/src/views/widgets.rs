@@ -297,14 +297,18 @@ fn keyboard(ui: &mut Ui, mut a: Rect) {
     ui.text(tr("Keyboard language"), header, 15.0, 600, c.text);
 
     let active_id = st.keyboard_pick.unwrap_or(st.keyboard.id);
-    for l in &st.keyboard.layouts {
+    for l in st.ordered_layouts() {
         let mut row = a.cut_top(46.0).inset(0.0, 3.0);
         let active = l.id == active_id;
         if active {
             ui.chosen(row, 12.0, 0.16);
         }
+        if st.keyboard_drag.is_some_and(|(dragged, target)| target == Some(l.id) && dragged != l.id) {
+            ui.p.fill(rect(row.x + 10.0, row.y - 2.0, row.w - 20.0, 2.5), 1.25, c.accent);
+        }
         let s = ui.spot(row, &l.name, 12.0, Act::Keyboard(l.id));
         s.role = Role::Radio(active);
+        s.drag = Some(format!("kb:{:#x}", l.id));
         row.cut_left(8.0);
         let icon_slot = row.cut_left(28.0);
         if !l.icon_key.is_empty() {

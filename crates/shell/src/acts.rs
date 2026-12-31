@@ -150,6 +150,7 @@ impl App {
                 self.st.keyboard_pick = None;
                 if self.panel() == Some(&What::Keyboard) {
                     self.close(true);
+                    self.keyboard_suppress_pill = Some(Instant::now() + Duration::from_secs(1));
                 }
                 self.type_with(target, id);
             }

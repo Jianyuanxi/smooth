@@ -85,6 +85,8 @@ pub enum Tick {
     StartGroup,
     /// The pointer left a preview.
     Unhover,
+    /// Open the keyboard panel if Win is still held after a short Win+Space delay.
+    KeyboardPanel,
     /// Nothing has come of what was started.
     Passing,
     /// Put what was chosen where the user was writing.
@@ -332,6 +334,8 @@ pub struct App {
     pub soft: bool,
     /// Whose keyboard it was before a panel took it.
     pub before: isize,
+    /// Suppress the pill language toast briefly after switching via the expanded keyboard panel.
+    pub keyboard_suppress_pill: Option<Instant>,
     active: bool,
     tray_menu: Option<TrayMenu>,
     passing: Option<Passing>,
@@ -521,6 +525,7 @@ impl App {
             focus_name: String::new(),
             soft: false,
             before: 0,
+            keyboard_suppress_pill: None,
             passing: None,
             active: false,
             tray_menu: None,
@@ -1041,6 +1046,13 @@ impl App {
             Tick::Hold => self.finger_held(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
+            Tick::KeyboardPanel => {
+                if self.st.keyboard_pick.is_some() && self.panel() != Some(&What::Keyboard) {
+                    let before = self.before;
+                    self.open(What::Keyboard, Some(self.here()), None);
+                    self.before = before;
+                }
+            }
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();
@@ -1439,7 +1451,8 @@ impl App {
         let seen = self.visible && !self.game && self.st.cfg.status.keyboard != Shows::Never;
         keys::WIN_SPACE.store(seen && now.layouts.len() > 1, Relaxed);
         // Another window may well have another language. That is no news, only a change is.
-        if self.st.cfg.status.keyboard_pill && was.id != 0 && was.id != now.id && was.window == now.window {
+        let suppressed = self.keyboard_suppress_pill.is_some_and(|t| Instant::now() < t);
+        if !suppressed && self.st.cfg.status.keyboard_pill && was.id != 0 && was.id != now.id && was.window == now.window {
             let name = now.layout().map_or(String::new(), |l| l.name.clone());
             self.st.hush();
             self.st.keyboard_until = Some(Instant::now() + Duration::from_millis(1500));
