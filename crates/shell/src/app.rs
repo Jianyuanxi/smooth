@@ -1791,11 +1791,13 @@ impl App {
                     for pin in &self.st.start_pins().0 {
                         match pin {
                             smooth_core::start::Pin::App(id) => ask(id),
-                            smooth_core::start::Pin::Folder(f) => f.apps.iter().take(4).for_each(|id| ask(id)),
+                            smooth_core::start::Pin::Folder(f) => f.apps.iter().for_each(|id| ask(id)),
                         }
                     }
-                    for app in self.st.apps.iter().take(24) {
-                        ask(&app.id);
+                    for app in &self.st.apps {
+                        if !app.id.starts_with("steam:") && !app.id.to_lowercase().ends_with(".lnk") && !app.id.to_lowercase().ends_with(".url") {
+                            ask(&app.id);
+                        }
                     }
                 }
                 self.windows();
