@@ -49,6 +49,8 @@ pub enum What {
     Quick(Quick),
     Widget(Island),
     Weather,
+    /// Input methods / keyboard layouts growing from the status island.
+    Keyboard,
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
@@ -680,6 +682,8 @@ pub struct State {
     pub ejecting: Vec<u32>,
     /// What the keyboard types; without any layouts while nobody wants to know.
     pub keyboard: os::keyboard::Now,
+    /// Preview selection while holding Win+Space; committed when Win is released.
+    pub keyboard_pick: Option<isize>,
     pub keyboard_until: Option<Instant>,
 
     pub stats: os::stats::Stats,
@@ -897,6 +901,7 @@ impl State {
             ejecting: vec![],
             in_use: Default::default(),
             keyboard: Default::default(),
+            keyboard_pick: None,
             keyboard_until: None,
             stats: Default::default(),
             cpu: Default::default(),

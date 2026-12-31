@@ -8,6 +8,7 @@ use windows::core::*;
 use windows::Win32::Foundation::*;
 use windows::Win32::Globalization::*;
 use windows::Win32::System::Com::{CoCreateInstance, CoInitializeEx, CLSCTX_INPROC_SERVER, COINIT_APARTMENTTHREADED};
+use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
 use windows::Win32::System::Registry::*;
 use windows::Win32::UI::Input::Ime::ImmGetDefaultIMEWnd;
 use windows::Win32::UI::Input::KeyboardAndMouse::*;
@@ -124,6 +125,22 @@ fn user_profile_order() -> Vec<String> {
     out
 }
 
+/// Read the native `IconFile` and `IconIndex` for a TSF TIP from `HKLM\SOFTWARE\Microsoft\CTF\TIP\...`.
+fn tip_icon_key(langid: u16, clsid: &GUID, guid_profile: &GUID) -> String {
+    let path = format!(r"SOFTWARE\Microsoft\CTF\TIP\{{{}}}\LanguageProfile\0x0000{:04X}\{{{}}}", fmt_guid(clsid).to_uppercase(), langid, fmt_guid(guid_profile).to_uppercase());
+    let Some(raw) = crate::util::reg_text(HKEY_LOCAL_MACHINE, &path, "IconFile").filter(|s| !s.is_empty()) else {
+        return String::new();
+    };
+    let mut buf = vec![0u16; 1024];
+    unsafe { ExpandEnvironmentStringsW(&HSTRING::from(&raw), Some(&mut buf)) };
+    let file = text(&buf);
+    if file.is_empty() {
+        return String::new();
+    }
+    let idx = crate::util::reg_u32(HKEY_LOCAL_MACHINE, &path, "IconIndex").unwrap_or(0) as i32;
+    format!("ime:{file},{idx}")
+}
+
 /// Enumerate all enabled Windows TSF input profiles (both TIPs like Sogou/MS Pinyin and plain keyboard layouts).
 fn tsf_profiles(mgr: &ITfInputProcessorProfileMgr, profs: &ITfInputProcessorProfiles) -> Vec<(Profile, Layout)> {
     let Ok(en) = (unsafe { mgr.EnumProfiles(0) }) else { return vec![] };
@@ -159,6 +176,7 @@ fn tsf_profiles(mgr: &ITfInputProcessorProfileMgr, profs: &ITfInputProcessorProf
             if p.dwProfileType == TF_PROFILETYPE_INPUTPROCESSOR {
                 let desc = unsafe { profs.GetLanguageProfileDescription(&p.clsid, p.langid, &p.guidProfile) }.ok().map(|b| b.to_string()).unwrap_or_default();
                 l.name = if !desc.is_empty() { desc } else { locale(p.langid as isize, LOCALE_SLOCALIZEDDISPLAYNAME) };
+                l.icon_key = tip_icon_key(p.langid, &p.clsid, &p.guidProfile);
             } else {
                 let lang_name = locale(p.langid as isize, LOCALE_SLOCALIZEDDISPLAYNAME);
                 let kb = keyboard(id);
@@ -195,8 +213,31 @@ fn active_tsf_id(mgr: &ITfInputProcessorProfileMgr, profiles: &[Profile], fallba
 
 fn choose_profile(h: isize, to: isize, mgr: Option<&ITfInputProcessorProfileMgr>, profiles: &[Profile]) -> bool {
     if let (Some(mgr), Some(p)) = (mgr, profiles.iter().find(|p| p.id == to)) {
+        // Wait briefly for the target app to regain foreground focus after our panel closes.
+        let target = hwnd(h);
+        if h != 0 {
+            for _ in 0..16 {
+                if unsafe { GetForegroundWindow() } == target {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+        }
         let flags = TF_IPPMF_FORSESSION | TF_IPPMF_DONTCARECURRENTINPUTLANGUAGE;
-        if unsafe { mgr.ActivateProfile(p.profile_type, p.langid, &p.clsid, &p.guid_profile, p.hkl, flags) }.is_ok() {
+        let (clsid, guid_profile, hkl) = if p.profile_type == TF_PROFILETYPE_INPUTPROCESSOR {
+            // Microsoft TSF requires HKL to be NULL when activating a text service profile.
+            (p.clsid, p.guid_profile, HKL::default())
+        } else {
+            (GUID::zeroed(), GUID::zeroed(), p.hkl)
+        };
+        let ok = unsafe { mgr.ActivateProfile(p.profile_type, p.langid, &clsid, &guid_profile, hkl, flags) }.is_ok();
+        if ok {
+            if p.profile_type == TF_PROFILETYPE_KEYBOARDLAYOUT && !p.hkl.is_invalid() && h != 0 {
+                let (part, thread) = typed_into(target);
+                if layout(thread) != Some(p.hkl.0 as isize) {
+                    let _ = unsafe { PostMessageW(Some(part), WM_INPUTLANGCHANGEREQUEST, WPARAM(0), LPARAM(p.hkl.0 as isize)) };
+                }
+            }
             return true;
         }
         if p.profile_type == TF_PROFILETYPE_KEYBOARDLAYOUT && !p.hkl.is_invalid() {
