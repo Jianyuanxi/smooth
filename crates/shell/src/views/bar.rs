@@ -454,87 +454,79 @@ pub fn device_color(percent: u8, c: &Palette) -> Color {
     }
 }
 
-/// Rounded duotone Wi-Fi icon with 4-tier signal strength gradation (Scheme E/H).
+/// Rounded duotone Wi-Fi icon with 4-tier signal strength gradation (10.6px tall, 1.5px stroke).
 pub(super) fn draw_wifi(ui: &Ui, r: Rect, bars: u8, col: Color, online: bool) {
-    let (px, py) = (r.cx(), r.cy() + 5.0);
+    let (px, py) = (r.cx(), r.cy() + 4.4);
     let track = col.alpha(0.24);
-    ui.p.circle(px, py - 0.5, 1.4, if bars >= 1 && online { col } else { track });
-    for (tier, radius) in [(2u8, 4.3f32), (3, 7.1), (4, 9.9)] {
+    ui.p.circle(px, py - 0.3, 1.35, if bars >= 1 && online { col } else { track });
+    for (tier, radius) in [(2u8, 4.0f32), (3, 6.8), (4, 9.6)] {
         let active = online && bars >= tier;
-        ui.p.arc(px, py, radius, 1.6, 0.875, 1.125, if active { col } else { track });
+        ui.p.arc(px, py, radius, 1.5, 0.875, 1.125, if active { col } else { track });
     }
     if !online {
-        ui.p.line((px - 5.8, r.cy() - 4.8), (px + 5.8, r.cy() + 5.2), 1.55, col);
+        ui.p.line((px - 5.4, r.cy() - 4.8), (px + 5.4, r.cy() + 4.8), 1.5, col);
     }
 }
 
-/// Matching rounded duotone Ethernet/wired icon for TUN and wired adapters.
+/// Matching rounded duotone Ethernet/wired icon for TUN and wired adapters (10.6px tall, 1.5px stroke).
 pub(super) fn draw_ethernet(ui: &Ui, r: Rect, col: Color) {
-    let screen = rect(r.cx() - 7.0, r.cy() - 5.5, 14.0, 9.2);
-    ui.p.fill(screen, 2.5, col.alpha(0.16));
-    ui.p.stroke(screen, 2.5, 1.5, col);
-    ui.p.line((r.cx(), screen.bottom() + 0.5), (r.cx(), screen.bottom() + 2.3), 1.5, col);
-    ui.p.line((r.cx() - 3.6, screen.bottom() + 2.3), (r.cx() + 3.6, screen.bottom() + 2.3), 1.5, col);
+    let screen = rect(r.cx() - 6.8, r.cy() - 5.3, 13.6, 8.8);
+    ui.p.fill(screen, 2.4, col.alpha(0.16));
+    ui.p.stroke(screen, 2.4, 1.5, col);
+    ui.p.line((r.cx(), screen.bottom() + 0.4), (r.cx(), screen.bottom() + 1.8), 1.5, col);
+    ui.p.line((r.cx() - 3.4, screen.bottom() + 1.8), (r.cx() + 3.4, screen.bottom() + 1.8), 1.5, col);
 }
 
-/// Rounded speaker with smooth wave expansion and mute/unmute crossfade animation (Scheme E).
+/// Rounded speaker with smooth wave expansion and mute/unmute crossfade animation (10.6px tall, 1.5px stroke).
 pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, col: Color) {
     let (cx, cy) = (r.cx(), r.cy());
     // Rounded speaker body.
-    ui.p.fill(rect(cx - 7.4, cy - 2.6, 4.0, 5.2), 1.4, col);
-    let cone_box = rect(cx - 7.4, cy - 5.4, 14.8, 10.8);
-    let cone = vec![(2.6, 2.8), (6.4, 0.5), (7.1, 0.9), (7.1, 9.9), (6.4, 10.3), (2.6, 8.0)];
+    ui.p.fill(rect(cx - 7.2, cy - 2.5, 3.8, 5.0), 1.35, col);
+    let cone_box = rect(cx - 7.2, cy - 5.2, 14.4, 10.4);
+    let cone = vec![(2.5, 2.7), (6.2, 0.5), (6.9, 0.9), (6.9, 9.5), (6.2, 9.9), (2.5, 7.7)];
     ui.p.contours(&[cone], cone_box, col);
     let m = mute_anim.clamp(0.0, 1.0);
     let wave_vis = 1.0 - m;
     if wave_vis > 0.02 {
         let v = vol_anim.clamp(0.0, 1.0);
         let origin = cx - 0.5;
-        ui.p.arc(origin, cy, 3.5, 1.55, 0.14, 0.36, col.alpha(0.18 * wave_vis));
+        ui.p.arc(origin, cy, 3.4, 1.5, 0.14, 0.36, col.alpha(0.18 * wave_vis));
         let t1 = (v / 0.40).clamp(0.0, 1.0);
         if t1 > 0.01 {
             let half = (0.03 + 0.08 * t1) * wave_vis;
-            ui.p.arc(origin, cy, 3.5, 1.55, 0.25 - half, 0.25 + half, col.alpha((0.35 + 0.65 * t1) * wave_vis));
+            ui.p.arc(origin, cy, 3.4, 1.5, 0.25 - half, 0.25 + half, col.alpha((0.35 + 0.65 * t1) * wave_vis));
         }
-        ui.p.arc(origin, cy, 6.4, 1.55, 0.12, 0.38, col.alpha(0.14 * wave_vis));
+        ui.p.arc(origin, cy, 6.2, 1.5, 0.12, 0.38, col.alpha(0.14 * wave_vis));
         let t2 = ((v - 0.35) / 0.65).clamp(0.0, 1.0);
         if t2 > 0.01 {
             let half = (0.03 + 0.10 * t2) * wave_vis;
-            ui.p.arc(origin, cy, 6.4, 1.55, 0.25 - half, 0.25 + half, col.alpha((0.25 + 0.75 * t2) * wave_vis));
+            ui.p.arc(origin, cy, 6.2, 1.5, 0.25 - half, 0.25 + half, col.alpha((0.25 + 0.75 * t2) * wave_vis));
         }
     }
     if m > 0.02 {
-        let half = 2.25 * (0.55 + 0.45 * m);
-        let x0 = cx + 4.2 - half;
-        let x1 = cx + 4.2 + half;
+        let half = 2.2 * (0.55 + 0.45 * m);
+        let x0 = cx + 4.0 - half;
+        let x1 = cx + 4.0 + half;
         let y0 = cy - half;
         let y1 = cy + half;
         let mc = col.alpha(m);
-        ui.p.line((x0, y0), (x1, y1), 1.55, mc);
-        ui.p.line((x1, y0), (x0, y1), 1.55, mc);
+        ui.p.line((x0, y0), (x1, y1), 1.5, mc);
+        ui.p.line((x1, y0), (x0, y1), 1.5, mc);
     }
 }
 
-/// Full-pill duotone battery with top-perched half-in/half-out bolt dropping in from above (Scheme E + Win11 25H2).
-pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color, charge_anim: f32) {
-    let body = rect(r.x + 0.5, r.cy() - 4.8, 18.5, 11.0);
-    ui.p.fill(body, 5.5, col.alpha(0.20));
-    ui.p.stroke(body, 5.5, 1.15, col.alpha(0.55));
+/// Clean full-pill duotone battery without bolt overlay (10.6px tall, 1.5px stroke, centered on `r.cy()`).
+pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, _text_col: Color, _charge_anim: f32) {
+    let body = rect(r.x + 0.5, r.cy() - 5.3, 18.0, 10.6);
+    ui.p.fill(body, 5.3, col.alpha(0.18));
+    ui.p.stroke(body, 5.3, 1.5, col.alpha(0.62));
     // Positive terminal dot.
-    ui.p.circle(body.right() + 2.0, body.cy(), 1.3, col.alpha(0.65));
-    let inner = body.inset(2.0, 2.0);
+    ui.p.circle(body.right() + 2.0, r.cy(), 1.25, col.alpha(0.68));
+    let inner = body.inset(2.1, 2.1);
     let pct = (b.percent as f32 / 100.0).clamp(0.0, 1.0);
     if b.percent > 0 {
         let fw = (inner.w * pct).max(4.0);
-        ui.p.fill(rect(inner.x, inner.y, fw, inner.h), 3.5, col);
-    }
-    let t = charge_anim.clamp(0.0, 1.0);
-    if t > 0.02 {
-        // Perched half above / half inside the top rim; drops down from above on plug-in (clean, no halo blob).
-        let scale = 0.65 + 0.35 * t;
-        let y_pos = body.y + 0.6 - (1.0 - t) * 5.0;
-        let bolt_box = rect(body.cx() - 5.0, y_pos - 5.0, 10.0, 10.0);
-        ui.p.icon(g::BOLT, bolt_box, 8.6 * scale, text_col.alpha(t));
+        ui.p.fill(rect(inner.x, inner.y, fw, inner.h), 3.2, col);
     }
 }
 
