@@ -164,6 +164,12 @@ pub fn installed() -> Vec<App> {
                 let i = i.cast::<IShellItem2>().ok();
                 let get = |k| i.as_ref().map(|i| prop(i, k)).unwrap_or_default();
                 let mut a = App { id: take(id), name: take(name), target: get(&PKEY_Link_TargetParsingPath), ..Default::default() };
+                if let Some(real) = remap_redirected_path(&a.id) {
+                    a.id = real;
+                }
+                if let Some(real) = remap_redirected_path(&a.target) {
+                    a.target = real;
+                }
                 if a.id.contains('!') {
                     a.place = get(&PACKAGE_PLACE);
                     a.remove = removable(get(&PACKAGE_NAME));
@@ -379,6 +385,8 @@ pub fn icon(id: &str, px: i32, light: bool) -> Option<Pixels> {
     if let Some(app) = id.strip_prefix(STEAM) {
         return steam_icon(app, px);
     }
+    let remapped = remap_redirected_path(id);
+    let id = remapped.as_deref().unwrap_or(id);
     if let Some(p) = bare(id, px, light) {
         return Some(image::trim(p));
     }
@@ -435,6 +443,30 @@ fn shortcut_icon_for_exe(exe: &str, px: i32) -> Option<Pixels> {
     }
     let sibling = Path::new(exe).parent()?.join("app.ico");
     sibling.is_file().then(|| in_file(&HSTRING::from(sibling.as_os_str()), 0, px)).flatten()
+}
+
+/// If `shell:AppsFolder` still indexes a shortcut under a pre-redirect `%USERPROFILE%\Desktop`
+/// (or Documents/Downloads/Pictures) path that no longer exists, remap it to the live known folder.
+fn remap_redirected_path(path: &str) -> Option<String> {
+    if !path.contains(":\\") || Path::new(path).exists() {
+        return None;
+    }
+    let profile = std::env::var_os("USERPROFILE")?;
+    let profile = PathBuf::from(profile);
+    let low = path.to_lowercase();
+    for (sub, fid) in [("Desktop", &FOLDERID_Desktop), ("Documents", &FOLDERID_Documents), ("Downloads", &FOLDERID_Downloads), ("Pictures", &FOLDERID_Pictures)] {
+        let old = format!("{}\\", profile.join(sub).to_string_lossy()).to_lowercase();
+        if low.starts_with(&old) {
+            let tail = &path[old.len()..];
+            if let Some(real_base) = known_dir(fid) {
+                let candidate = real_base.join(tail);
+                if candidate.exists() {
+                    return Some(candidate.to_string_lossy().into_owned());
+                }
+            }
+        }
+    }
+    None
 }
 
 /// Resolve a `.lnk` file's current target path through `IShellLinkW`, which follows redirected
@@ -618,6 +650,8 @@ pub fn launch(id: &str, admin: bool) -> bool {
     if id.starts_with("steam:") {
         return crate::util::open(id);
     }
+    let remapped = remap_redirected_path(id);
+    let id = remapped.as_deref().unwrap_or(id);
     let direct = id.contains(":\\");
     if admin && !direct {
         // Only a real program can be started as administrator.
