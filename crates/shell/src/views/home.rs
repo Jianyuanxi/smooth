@@ -303,6 +303,39 @@ fn media(ui: &mut Ui, r: Rect) {
         let back = tabs(st).first().copied().unwrap_or_default();
         ui.icon_button(b, g::TEXT, tr("Lyrics"), Act::Tab(if on { back } else { Tab::Lyrics })).role = Role::Toggle(on);
     }
+    if t.can_repeat {
+        use smooth_platform::media::{Cmd, Repeat};
+        let next = match t.repeat {
+            Repeat::Off => Repeat::All,
+            Repeat::All => Repeat::One,
+            Repeat::One => Repeat::Off,
+        };
+        let (gl, label, on) = match t.repeat {
+            Repeat::Off => (g::REPEAT_ALL, tr("Repeat off"), false),
+            Repeat::All => (g::REPEAT_ALL, tr("Repeat all"), true),
+            Repeat::One => (g::REPEAT_ONE, tr("Repeat one"), true),
+        };
+        let b = top.cut_right(32.0);
+        let b = rect(b.x, b.y - 3.0, 28.0, 28.0);
+        if on {
+            ui.p.fill(b, 14.0, tint.alpha(0.3));
+        }
+        let s = ui.icon_button(b, gl, label, Act::Media(Cmd::Repeat(next)));
+        s.role = Role::Toggle(on);
+        s.tip = Some(label.into());
+    }
+    if t.can_shuffle {
+        use smooth_platform::media::Cmd;
+        let on = t.shuffle;
+        let b = top.cut_right(32.0);
+        let b = rect(b.x, b.y - 3.0, 28.0, 28.0);
+        if on {
+            ui.p.fill(b, 14.0, tint.alpha(0.3));
+        }
+        let s = ui.icon_button(b, g::SHUFFLE, tr("Shuffle"), Act::Media(Cmd::Shuffle(!on)));
+        s.role = Role::Toggle(on);
+        s.tip = Some(tr("Shuffle").into());
+    }
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
@@ -826,6 +859,10 @@ mod tests {
             can_next: false,
             can_prev: false,
             can_seek: false,
+            repeat: smooth_platform::media::Repeat::Off,
+            can_repeat: false,
+            shuffle: false,
+            can_shuffle: false,
             source: Some(0),
             sources: 1,
         });
