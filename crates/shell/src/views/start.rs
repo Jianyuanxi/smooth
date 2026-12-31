@@ -135,7 +135,16 @@ pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    ui.field(a.cut_top(48.0), Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    let mut top = a.cut_top(48.0);
+    if !searching(st) && !listed(st).is_empty() {
+        let w = (ui.p.measure(AZ, 13.0, 600) + 24.0).max(52.0);
+        let az = top.cut_right(w);
+        top.cut_right(8.0);
+        ui.plate(az, 16.0, c.card);
+        ui.spot(az, tr("Go to a letter"), 16.0, Act::Open(What::Menu(Menu::Letters))).tip = Some(tr("Go to a letter").into());
+        ui.center(AZ, az, 13.0, 600, c.dim);
+    }
+    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
     a.cut_top(12.0);
     if searching(st) {
         return results(ui, a);
