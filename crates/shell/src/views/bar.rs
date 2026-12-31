@@ -530,13 +530,11 @@ pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery
     }
     let t = charge_anim.clamp(0.0, 1.0);
     if t > 0.02 {
-        // Perched half above / half inside the top rim; drops down from above on plug-in.
+        // Perched half above / half inside the top rim; drops down from above on plug-in (clean, no halo blob).
         let scale = 0.65 + 0.35 * t;
-        let y_pos = body.y + 0.8 - (1.0 - t) * 5.0;
-        let halo = ui.c.tint.0.alpha(0.92 * t);
-        ui.p.circle(body.cx(), y_pos, 3.8 * scale, halo);
+        let y_pos = body.y + 0.6 - (1.0 - t) * 5.0;
         let bolt_box = rect(body.cx() - 5.0, y_pos - 5.0, 10.0, 10.0);
-        ui.p.icon(g::BOLT, bolt_box, 8.4 * scale, text_col.alpha(t));
+        ui.p.icon(g::BOLT, bolt_box, 8.6 * scale, text_col.alpha(t));
     }
 }
 
