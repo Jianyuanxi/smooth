@@ -453,6 +453,78 @@ pub fn device_color(percent: u8, c: &Palette) -> Color {
     }
 }
 
+/// Rounded duotone Wi-Fi icon with 4-tier signal strength gradation (Scheme E/H).
+fn draw_wifi(ui: &Ui, r: Rect, bars: u8, col: Color, online: bool) {
+    let (px, py) = (r.cx(), r.cy() + 5.0);
+    let track = col.alpha(0.24);
+    ui.p.circle(px, py - 0.5, 1.4, if bars >= 1 && online { col } else { track });
+    for (tier, radius) in [(2u8, 4.3f32), (3, 7.1), (4, 9.9)] {
+        let active = online && bars >= tier;
+        ui.p.arc(px, py, radius, 1.6, 0.875, 1.125, if active { col } else { track });
+    }
+    if !online {
+        ui.p.line((px - 5.8, r.cy() - 4.8), (px + 5.8, r.cy() + 5.2), 1.55, col);
+    }
+}
+
+/// Matching rounded duotone Ethernet/wired icon for TUN and wired adapters.
+fn draw_ethernet(ui: &Ui, r: Rect, col: Color) {
+    let screen = rect(r.cx() - 7.0, r.cy() - 5.5, 14.0, 9.2);
+    ui.p.fill(screen, 2.5, col.alpha(0.16));
+    ui.p.stroke(screen, 2.5, 1.5, col);
+    ui.p.line((r.cx(), screen.bottom() + 0.5), (r.cx(), screen.bottom() + 2.3), 1.5, col);
+    ui.p.line((r.cx() - 3.6, screen.bottom() + 2.3), (r.cx() + 3.6, screen.bottom() + 2.3), 1.5, col);
+}
+
+/// Rounded speaker with continuous volume-wave expansion animation (Scheme E).
+fn draw_volume(ui: &Ui, r: Rect, volume: f32, muted: bool, col: Color) {
+    let (cx, cy) = (r.cx(), r.cy());
+    // Rounded speaker body.
+    ui.p.fill(rect(cx - 7.4, cy - 2.6, 4.0, 5.2), 1.4, col);
+    let cone_box = rect(cx - 7.4, cy - 5.4, 14.8, 10.8);
+    let cone = vec![(2.6, 2.8), (6.4, 0.5), (7.1, 0.9), (7.1, 9.9), (6.4, 10.3), (2.6, 8.0)];
+    ui.p.contours(&[cone], cone_box, col);
+    if muted {
+        ui.p.line((cx + 2.0, cy - 2.3), (cx + 6.4, cy + 2.3), 1.55, col);
+        ui.p.line((cx + 6.4, cy - 2.3), (cx + 2.0, cy + 2.3), 1.55, col);
+        return;
+    }
+    let v = volume.clamp(0.0, 1.0);
+    let origin = cx - 0.5;
+    // Subtle duotone wave tracks + smoothly growing active arcs.
+    ui.p.arc(origin, cy, 3.5, 1.55, 0.14, 0.36, col.alpha(0.18));
+    let t1 = (v / 0.40).clamp(0.0, 1.0);
+    if t1 > 0.01 {
+        let half = 0.03 + 0.08 * t1;
+        ui.p.arc(origin, cy, 3.5, 1.55, 0.25 - half, 0.25 + half, col.alpha(0.35 + 0.65 * t1));
+    }
+    ui.p.arc(origin, cy, 6.4, 1.55, 0.12, 0.38, col.alpha(0.14));
+    let t2 = ((v - 0.35) / 0.65).clamp(0.0, 1.0);
+    if t2 > 0.01 {
+        let half = 0.03 + 0.10 * t2;
+        ui.p.arc(origin, cy, 6.4, 1.55, 0.25 - half, 0.25 + half, col.alpha(0.25 + 0.75 * t2));
+    }
+}
+
+/// Full-pill duotone battery with crisp centered charging bolt (Scheme E).
+fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color) {
+    let body = rect(r.x + 0.5, r.cy() - 5.5, 18.5, 11.0);
+    ui.p.fill(body, 5.5, col.alpha(0.20));
+    ui.p.stroke(body, 5.5, 1.15, col.alpha(0.55));
+    // Positive terminal dot.
+    ui.p.circle(body.right() + 2.0, r.cy(), 1.3, col.alpha(0.65));
+    let inner = body.inset(2.0, 2.0);
+    let pct = (b.percent as f32 / 100.0).clamp(0.0, 1.0);
+    if b.percent > 0 {
+        let fw = (inner.w * pct).max(4.0);
+        ui.p.fill(rect(inner.x, inner.y, fw, inner.h), 3.5, col);
+    }
+    if b.plugged {
+        let bolt_col = if b.percent >= 45 { ui.c.on_accent } else { text_col };
+        ui.p.icon(g::BOLT, body, 9.0, bolt_col);
+    }
+}
+
 /// The symbols that open the quick settings, from left to right.
 fn symbols(st: &State) -> Vec<Symbol> {
     let all = [
@@ -687,10 +759,26 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                             (Symbol::Camera, _) => f.icon(g::CAMERA, 13.0, c.good),
                             // Wi-Fi can stay on in airplane mode, and then nothing else would tell.
                             (Symbol::Network, _) if st.net.flight => f.icon(g::AIRPLANE, 15.0, c.text),
-                            (Symbol::Network, _) => f.icon(net_glyph(st), 15.0, if st.net.online { c.text } else { c.dim }),
-                            (Symbol::Sound, _) => f.icon(volume_glyph(st), 15.0, if st.sound.muted { c.dim } else { c.text }),
+                            (Symbol::Network, _) => {
+                                let col = if st.net.online { c.text } else { c.dim };
+                                if st.net.name.is_empty() || st.net.wireless {
+                                    let (bars, online) = (st.net.bars, !st.net.name.is_empty() && st.net.online);
+                                    f.add(18.0, move |ui, r| draw_wifi(ui, r, bars, col, online));
+                                } else {
+                                    f.add(18.0, move |ui, r| draw_ethernet(ui, r, col));
+                                }
+                            }
+                            (Symbol::Sound, _) => {
+                                let muted = st.sound.device.is_empty() || st.sound.muted || (st.sound.volume * 100.0).round() as u32 == 0;
+                                let col = if muted { c.dim } else { c.text };
+                                let vol = st.sound.volume;
+                                f.add(19.0, move |ui, r| draw_volume(ui, r, vol, muted, col));
+                            }
                             (Symbol::Battery, Some(b)) => {
-                                f.icon(battery_glyph(b), 17.0, battery_color(b, &c, c.text));
+                                let b = *b;
+                                let col = battery_color(&b, &c, c.text);
+                                let text_col = c.text;
+                                f.add(22.5, move |ui, r| draw_battery(ui, r, &b, col, text_col));
                                 let low = b.percent <= Status::LOW && !b.plugged;
                                 let number = match st.cfg.status.battery_percent {
                                     Percentage::Always => true,
