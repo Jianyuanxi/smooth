@@ -409,6 +409,7 @@ pub fn loud(v: f32) -> char {
         _ => g::VOLUME[3],
     }
 }
+#[allow(dead_code)]
 pub fn battery_glyph(b: &smooth_platform::power::Battery) -> char {
     let i = (b.percent as usize + 5) / 10;
     if b.plugged {
@@ -454,7 +455,7 @@ pub fn device_color(percent: u8, c: &Palette) -> Color {
 }
 
 /// Rounded duotone Wi-Fi icon with 4-tier signal strength gradation (Scheme E/H).
-fn draw_wifi(ui: &Ui, r: Rect, bars: u8, col: Color, online: bool) {
+pub(super) fn draw_wifi(ui: &Ui, r: Rect, bars: u8, col: Color, online: bool) {
     let (px, py) = (r.cx(), r.cy() + 5.0);
     let track = col.alpha(0.24);
     ui.p.circle(px, py - 0.5, 1.4, if bars >= 1 && online { col } else { track });
@@ -468,7 +469,7 @@ fn draw_wifi(ui: &Ui, r: Rect, bars: u8, col: Color, online: bool) {
 }
 
 /// Matching rounded duotone Ethernet/wired icon for TUN and wired adapters.
-fn draw_ethernet(ui: &Ui, r: Rect, col: Color) {
+pub(super) fn draw_ethernet(ui: &Ui, r: Rect, col: Color) {
     let screen = rect(r.cx() - 7.0, r.cy() - 5.5, 14.0, 9.2);
     ui.p.fill(screen, 2.5, col.alpha(0.16));
     ui.p.stroke(screen, 2.5, 1.5, col);
@@ -476,38 +477,46 @@ fn draw_ethernet(ui: &Ui, r: Rect, col: Color) {
     ui.p.line((r.cx() - 3.6, screen.bottom() + 2.3), (r.cx() + 3.6, screen.bottom() + 2.3), 1.5, col);
 }
 
-/// Rounded speaker with continuous volume-wave expansion animation (Scheme E).
-fn draw_volume(ui: &Ui, r: Rect, volume: f32, muted: bool, col: Color) {
+/// Rounded speaker with smooth wave expansion and mute/unmute crossfade animation (Scheme E).
+pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, col: Color) {
     let (cx, cy) = (r.cx(), r.cy());
     // Rounded speaker body.
     ui.p.fill(rect(cx - 7.4, cy - 2.6, 4.0, 5.2), 1.4, col);
     let cone_box = rect(cx - 7.4, cy - 5.4, 14.8, 10.8);
     let cone = vec![(2.6, 2.8), (6.4, 0.5), (7.1, 0.9), (7.1, 9.9), (6.4, 10.3), (2.6, 8.0)];
     ui.p.contours(&[cone], cone_box, col);
-    if muted {
-        ui.p.line((cx + 2.0, cy - 2.3), (cx + 6.4, cy + 2.3), 1.55, col);
-        ui.p.line((cx + 6.4, cy - 2.3), (cx + 2.0, cy + 2.3), 1.55, col);
-        return;
+    let m = mute_anim.clamp(0.0, 1.0);
+    let wave_vis = 1.0 - m;
+    if wave_vis > 0.02 {
+        let v = vol_anim.clamp(0.0, 1.0);
+        let origin = cx - 0.5;
+        ui.p.arc(origin, cy, 3.5, 1.55, 0.14, 0.36, col.alpha(0.18 * wave_vis));
+        let t1 = (v / 0.40).clamp(0.0, 1.0);
+        if t1 > 0.01 {
+            let half = (0.03 + 0.08 * t1) * wave_vis;
+            ui.p.arc(origin, cy, 3.5, 1.55, 0.25 - half, 0.25 + half, col.alpha((0.35 + 0.65 * t1) * wave_vis));
+        }
+        ui.p.arc(origin, cy, 6.4, 1.55, 0.12, 0.38, col.alpha(0.14 * wave_vis));
+        let t2 = ((v - 0.35) / 0.65).clamp(0.0, 1.0);
+        if t2 > 0.01 {
+            let half = (0.03 + 0.10 * t2) * wave_vis;
+            ui.p.arc(origin, cy, 6.4, 1.55, 0.25 - half, 0.25 + half, col.alpha((0.25 + 0.75 * t2) * wave_vis));
+        }
     }
-    let v = volume.clamp(0.0, 1.0);
-    let origin = cx - 0.5;
-    // Subtle duotone wave tracks + smoothly growing active arcs.
-    ui.p.arc(origin, cy, 3.5, 1.55, 0.14, 0.36, col.alpha(0.18));
-    let t1 = (v / 0.40).clamp(0.0, 1.0);
-    if t1 > 0.01 {
-        let half = 0.03 + 0.08 * t1;
-        ui.p.arc(origin, cy, 3.5, 1.55, 0.25 - half, 0.25 + half, col.alpha(0.35 + 0.65 * t1));
-    }
-    ui.p.arc(origin, cy, 6.4, 1.55, 0.12, 0.38, col.alpha(0.14));
-    let t2 = ((v - 0.35) / 0.65).clamp(0.0, 1.0);
-    if t2 > 0.01 {
-        let half = 0.03 + 0.10 * t2;
-        ui.p.arc(origin, cy, 6.4, 1.55, 0.25 - half, 0.25 + half, col.alpha(0.25 + 0.75 * t2));
+    if m > 0.02 {
+        let half = 2.25 * (0.55 + 0.45 * m);
+        let x0 = cx + 4.2 - half;
+        let x1 = cx + 4.2 + half;
+        let y0 = cy - half;
+        let y1 = cy + half;
+        let mc = col.alpha(m);
+        ui.p.line((x0, y0), (x1, y1), 1.55, mc);
+        ui.p.line((x1, y0), (x0, y1), 1.55, mc);
     }
 }
 
-/// Full-pill duotone battery with crisp centered charging bolt (Scheme E).
-fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color) {
+/// Full-pill duotone battery with smaller crisp centered charging bolt (Scheme E).
+pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color) {
     let body = rect(r.x + 0.5, r.cy() - 5.5, 18.5, 11.0);
     ui.p.fill(body, 5.5, col.alpha(0.20));
     ui.p.stroke(body, 5.5, 1.15, col.alpha(0.55));
@@ -521,7 +530,7 @@ fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Colo
     }
     if b.plugged {
         let bolt_col = if b.percent >= 45 { ui.c.on_accent } else { text_col };
-        ui.p.icon(g::BOLT, body, 9.0, bolt_col);
+        ui.p.icon(g::BOLT, body, 7.2, bolt_col);
     }
 }
 
@@ -769,10 +778,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                                 }
                             }
                             (Symbol::Sound, _) => {
-                                let muted = st.sound.device.is_empty() || st.sound.muted || (st.sound.volume * 100.0).round() as u32 == 0;
+                                let muted = st.sound_muted();
                                 let col = if muted { c.dim } else { c.text };
-                                let vol = st.sound.volume;
-                                f.add(19.0, move |ui, r| draw_volume(ui, r, vol, muted, col));
+                                let (vol, mute_a) = (st.vol_shown(), st.mute_shown());
+                                f.add(19.0, move |ui, r| draw_volume(ui, r, vol, mute_a, col));
                             }
                             (Symbol::Battery, Some(b)) => {
                                 let b = *b;

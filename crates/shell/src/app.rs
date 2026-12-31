@@ -85,6 +85,8 @@ pub enum Tick {
     StartGroup,
     /// The pointer left a preview.
     Unhover,
+    /// Smoothly ease the volume waves and mute crossfade on the status icon and volume slider.
+    VolumeAnim,
     /// Nothing has come of what was started.
     Passing,
     /// Put what was chosen where the user was writing.
@@ -1041,6 +1043,24 @@ impl App {
             Tick::Hold => self.finger_held(),
             Tick::Hop => self.hop(),
             Tick::Switcher => self.open_switcher(),
+            Tick::VolumeAnim => {
+                let muted = self.st.sound_muted();
+                let tv = if muted { 0.0 } else { self.st.sound.volume };
+                let tm = if muted { 1.0 } else { 0.0 };
+                let v = self.st.vol_shown();
+                let m = self.st.mute_shown();
+                let nv = v + (tv - v) * 0.24;
+                let nm = m + (tm - m) * 0.24;
+                if (tv - nv).abs() < 0.006 && (tm - nm).abs() < 0.006 {
+                    self.st.vol_anim = Some(tv);
+                    self.st.mute_anim = Some(tm);
+                } else {
+                    self.st.vol_anim = Some(nv);
+                    self.st.mute_anim = Some(nm);
+                    self.after(Tick::VolumeAnim, 16);
+                }
+                self.dirty |= topic::SOUND;
+            }
             Tick::Apps => {
                 self.apps_at = None;
                 self.refresh_apps();
@@ -1607,11 +1627,22 @@ impl App {
                 let mine = matches!(&self.grab, crate::input::Grab::Slide(Slide::Volume | Slide::App(_), ..));
                 if !mine && st.sound != s {
                     let turned = st.sound.device == s.device && (st.sound.volume, st.sound.muted) != (s.volume, s.muted);
+                    let prev_v = st.vol_shown();
+                    let prev_m = st.mute_shown();
                     smooth_platform::indicator::volume_ends(s.volume <= 0.0 || s.volume >= 1.0);
                     st.sound = s;
                     self.dirty |= topic::SOUND;
                     // The first news only says how things are.
                     let there = std::mem::replace(&mut self.output, self.st.sound.device.clone());
+                    if there.is_empty() {
+                        let muted = self.st.sound_muted();
+                        self.st.vol_anim = Some(if muted { 0.0 } else { self.st.sound.volume });
+                        self.st.mute_anim = Some(if muted { 1.0 } else { 0.0 });
+                    } else if turned {
+                        self.st.vol_anim = Some(prev_v);
+                        self.st.mute_anim = Some(prev_m);
+                        self.after(Tick::VolumeAnim, 16);
+                    }
                     if let Some(d) = self.st.sound.devices.iter().find(|d| !there.is_empty() && d.id != there && d.id == self.st.sound.device) {
                         let (glyph, name) = (if d.headphones { g::HEADPHONES } else { g::SPEAKER }, d.name.clone());
                         self.hint(glyph, &name, "");
