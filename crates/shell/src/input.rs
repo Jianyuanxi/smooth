@@ -1787,6 +1787,37 @@ impl App {
         };
         match k {
             Key::Language => self.look_at_keyboard(),
+            Key::LanguageNext(back) => {
+                let n = self.st.keyboard.layouts.len();
+                if n < 2 {
+                    return;
+                }
+                let here = self.here();
+                let open = self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Keyboard));
+                let target = if open && self.before != 0 { self.before } else { wins::foreground() };
+                let cur = self.st.keyboard.layouts.iter().position(|l| l.id == self.st.keyboard.id).unwrap_or(0);
+                let next = if back { (cur + n - 1) % n } else { (cur + 1) % n };
+                let next_id = self.st.keyboard.layouts[next].id;
+                self.type_with(target, next_id);
+                self.st.keyboard.id = next_id;
+                self.dirty |= topic::KEYBOARD;
+                if !open {
+                    let from = self.screen(here).and_then(|s| {
+                        let bar = s.surface(Slot::Bar(Island::Status))?;
+                        let button = bar.page.out.spots.iter().find(|b| matches!(b.act, Act::Open(What::Menu(Menu::Keyboard))));
+                        Some(button.map_or(bar.rect, |b| b.r.offset(bar.rect.x, bar.rect.y)))
+                    });
+                    if let Some(r) = from {
+                        self.open_menu(What::Menu(Menu::Keyboard), here, r.cx(), r.cy());
+                        self.before = target;
+                    }
+                }
+            }
+            Key::LanguageDone => {
+                if self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Keyboard)) {
+                    self.leave_menu();
+                }
+            }
             Key::Win => toggle(self, What::Start, true),
             Key::System => {
                 let here = self.here();

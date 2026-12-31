@@ -1407,6 +1407,7 @@ impl App {
         let seen = on && self.visible && !self.game;
         let two_ways = self.st.keyboard.layouts.iter().any(|l| smooth_core::keyboard::writes_two_ways(l.id));
         keys::LANGUAGE.store(seen as u8 + (seen && two_ways) as u8, Relaxed);
+        keys::WIN_SPACE.store(seen && self.st.keyboard.layouts.len() > 1, Relaxed);
         if !on {
             if self.to.keyboard.take().is_some() {
                 self.st.keyboard = Default::default();
@@ -1435,6 +1436,8 @@ impl App {
     fn typed_with(&mut self, now: keyboard::Now) {
         let was = std::mem::replace(&mut self.st.keyboard, now);
         let now = &self.st.keyboard;
+        let seen = self.visible && !self.game && self.st.cfg.status.keyboard != Shows::Never;
+        keys::WIN_SPACE.store(seen && now.layouts.len() > 1, Relaxed);
         // Another window may well have another language. That is no news, only a change is.
         if self.st.cfg.status.keyboard_pill && was.id != 0 && was.id != now.id && was.window == now.window {
             let name = now.layout().map_or(String::new(), |l| l.name.clone());
