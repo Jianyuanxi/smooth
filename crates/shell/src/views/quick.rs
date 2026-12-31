@@ -51,8 +51,8 @@ pub(super) fn toggle_hidden(key: String) -> Act {
 pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     let (tip, key) = (tray_label(ui.st, i), ui.st.tray[i].pin_key.clone());
     if ui.st.tray_drag.as_ref().is_some_and(|d| d.key == key) {
-        // It hangs on the pointer, and this is where it would go.
-        ui.p.fill(q.center(26.0, 26.0), 9.0, ui.c.track);
+        // Vertical insertion bar marking where the dragged tray icon will land.
+        ui.p.fill(rect(q.x + 1.0, q.cy() - 10.0, 2.5, 20.0), 1.25, ui.c.accent);
     } else {
         ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0));
     }

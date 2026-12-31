@@ -392,6 +392,7 @@ fn keys_of(p: Page) -> &'static [&'static str] {
             "bar.card",
             "bar.desktops",
             "bar.tray_arrow",
+            "bar.tray_in_status",
             "status.seconds",
             "status.date",
             "status.two_lines",
@@ -716,7 +717,7 @@ fn islands(l: &mut List) {
             return;
         }
         l.section(tr("On the bar of this screen"));
-        for i in cfg.bar.islands().filter(|i| *i != Island::Pill && (*i != Island::Tray || cfg.bar.has_tray())) {
+        for i in cfg.bar.islands().filter(|i| *i != Island::Pill && (*i != Island::Tray || cfg.bar.tray_island())) {
             let (on, key) = (cfg.bar.is_on(i, &key), key.clone());
             let act = Act::Set(Rc::new(move |c: &mut Config| {
                 c.bar.on_screen(&key, |s| {
@@ -754,7 +755,7 @@ fn islands(l: &mut List) {
             })
             .collect();
         match i {
-            Island::Tray if !cfg.bar.has_tray() => {}
+            Island::Tray if !cfg.bar.tray_island() => {}
             _ => {
                 let sub = l.room(i);
                 l.pick(island_name(i), sub, &places)
@@ -824,6 +825,17 @@ fn islands(l: &mut List) {
         c.bar.tray_arrow ^= true;
         c.bar.place_tray();
     });
+    if cfg.bar.has_tray() {
+        l.toggle(
+            tr("Keep tray icons in the status island"),
+            tr("Shows the arrow and pinned icons inside the status island like Windows"),
+            cfg.bar.tray_in_status,
+            |c| {
+                c.bar.tray_in_status ^= true;
+                c.bar.place_tray();
+            },
+        );
+    }
     l.section(island_name(Island::Status));
     let symbol = |l: &mut List, name: &str, s: Symbol| {
         let on = cfg.status.shows(s);
