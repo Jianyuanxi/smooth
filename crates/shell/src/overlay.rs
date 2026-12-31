@@ -743,10 +743,12 @@ impl Overlay {
             }
             // On close, the state no longer carries the id but the retiring sheet still does.
             let change = sheet.as_ref().map(|p| &p.what).xor(self.sheet.as_ref().map(|s| &s.what));
-            if let Some(What::StartFolder(id)) = change {
-                let parent = self.surface(grown.map_or(Slot::Pop, |(i, _)| Slot::Bar(i)));
-                folder_icon = parent.and_then(|s| s.folder_icon(*id, self.scale));
-            }
+            let parent = self.surface(grown.map_or(Slot::Pop, |(i, _)| Slot::Bar(i)));
+            folder_icon = match change {
+                Some(What::StartFolder(id)) => parent.and_then(|s| s.folder_icon(*id, self.scale)),
+                Some(What::StartAppFolder(name)) => parent.and_then(|s| s.app_folder_icon(name, self.scale)),
+                _ => None,
+            };
         }
         let popover = floating(&panel, false);
         let grows = if popover.as_ref().is_some_and(|p| centred(st, &p.what)) { (0.5, 0.5) } else { grow };

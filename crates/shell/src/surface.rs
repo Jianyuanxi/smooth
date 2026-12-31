@@ -1205,6 +1205,13 @@ impl Surface {
         let icon = views::start::tile_icon(self.page.place(at)?);
         self.page.in_view(at, icon).then(|| Shape { rect: px(icon.offset(self.rect.x, self.rect.y), scale), radius: views::start::FOLDER_RADIUS * scale })
     }
+    pub fn app_folder_icon(&self, name: &str, scale: f32) -> Option<Shape> {
+        let body = self.page.body.as_ref()?;
+        let index = body.out.spots.iter().position(|s| matches!(&s.act, Act::AppFolder(f) if f == name))?;
+        let at = Place::Body(index);
+        let icon = views::start::tile_icon(self.page.place(at)?);
+        self.page.in_view(at, icon).then(|| Shape { rect: px(icon.offset(self.rect.x, self.rect.y), scale), radius: views::start::FOLDER_RADIUS * scale })
+    }
     pub fn unfold(&self, cx: &Cx, icon: Option<Shape>) -> Result<()> {
         if self.glass.leaving() {
             // Reverse both fades and the shape spring without jumping back to the icon.
