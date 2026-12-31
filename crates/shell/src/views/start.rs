@@ -488,7 +488,7 @@ fn results(ui: &mut Ui, mut a: Rect) {
         header_pill(ui, &mut head, tr("Back"), Some(g::LEFT), None, Act::StartView(StartView::Pinned));
         if !st.results.is_empty() {
             head.cut_right(6.0);
-            header_pill(ui, &mut head, tr("Clear"), None, None, Act::ClearSearchHistory);
+            header_pill(ui, &mut head, tr("Clear everything"), None, None, Act::ClearSearchHistory);
         }
         ui.text(tr("Recent searches"), head, 13.0, 600, c.dim);
         a.cut_top(4.0);
