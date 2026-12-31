@@ -9,16 +9,15 @@ use smooth_core::start::Tile;
 use smooth_core::{rect, Rect};
 
 const PAD: f32 = 18.0;
+const SEARCH_H: f32 = 40.0;
 const TILE: f32 = 92.0;
 const COLUMN: f32 = 604.0 / 6.0;
 pub const ICON_SIZE: f32 = 40.0;
 pub const FOLDER_RADIUS: f32 = 11.5;
-const HEADER: f32 = 30.0;
+const HEADER: f32 = 32.0;
 const FOLDER_COLS: usize = 4;
 pub const ROWS: usize = 7;
 const ROW: f32 = 50.0;
-/// The card next to the results: its picture, names and button, and a line for everything else that can be done.
-const CARD: f32 = 198.0;
 const LINE: f32 = 34.0;
 /// What stands above the recent files and all apps.
 const HEADING: f32 = 34.0;
@@ -63,7 +62,11 @@ fn row_height(r: &Row) -> f32 {
 }
 /// The letters all apps begin with, and how far down each of them is.
 pub fn letters(st: &State) -> Vec<(char, f32)> {
-    let mut y = pins_height(st, usize::MAX) + files_height(st) + HEADING;
+    let mut y = if st.start_view == StartView::AllApps {
+        HEADER
+    } else {
+        pins_height(st, usize::MAX) + files_height(st) + HEADING
+    };
     match st.cfg.search.apps_as {
         AppsAs::Grid => applist::letters(listed(st).iter().map(|a| a.name.as_str())).into_iter().map(|(l, i)| (l, y + (i / cols(st, false)) as f32 * TILE)).collect(),
         AppsAs::List => {
@@ -79,7 +82,7 @@ pub fn letters(st: &State) -> Vec<(char, f32)> {
     }
 }
 fn searching(st: &State) -> bool {
-    !st.draft(Field::Search).trim().is_empty()
+    st.start_view == StartView::Search || !st.draft(Field::Search).trim().is_empty()
 }
 
 /// Of the pins with their heading, up to that many rows of them.
@@ -99,9 +102,12 @@ fn files_height(st: &State) -> f32 {
 fn list_height(st: &State) -> f32 {
     let apps = match st.cfg.search.apps_as {
         _ if listed(st).is_empty() => 0.0,
-        AppsAs::Grid => HEADING + listed(st).len().div_ceil(cols(st, false)) as f32 * TILE,
-        AppsAs::List => HEADING + rows(st).iter().map(row_height).sum::<f32>(),
+        AppsAs::Grid => (if st.start_view == StartView::AllApps { HEADER } else { HEADING }) + listed(st).len().div_ceil(cols(st, false)) as f32 * TILE,
+        AppsAs::List => (if st.start_view == StartView::AllApps { HEADER } else { HEADING }) + rows(st).iter().map(row_height).sum::<f32>(),
     };
+    if st.start_view == StartView::AllApps {
+        return apps;
+    }
     pins_height(st, usize::MAX) + files_height(st) + apps
 }
 /// The first rows of pins, the recent files, and enough of all apps to see that there is more below.
@@ -111,20 +117,14 @@ fn shown_height(st: &State) -> f32 {
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
-    if searching(st) {
-        let list = (st.results.len().min(ROWS) as f32 * ROW).max(CARD + 3.0 * LINE);
-        // Enough for any of them, so that it stays as it is while going through the list.
-        let list = st.results.iter().take(ROWS).map(|h| CARD + h.more.len() as f32 * LINE).fold(list, f32::max);
-        return (800.0f32.min(ctx.w - 24.0), PAD + 48.0 + 12.0 + list + 12.0 + 20.0 + PAD);
-    }
     rest(st, ctx)
 }
-/// While nothing is looked for.
+/// Keep the panel size steady across Start, All apps, Search history and Search results.
 fn rest(st: &State, ctx: Ctx) -> (f32, f32) {
     let w = 2.0 * PAD + shape(st).0 as f32 * COLUMN;
     // In the middle of the screen it leaves the bar alone.
     let room = ctx.h - if st.cfg.search.start_at == StartAt::Middle { (2.0 * crate::layout::strip(st)).max(120.0) } else { 24.0 };
-    (w.min(ctx.w - 24.0), (PAD + 48.0 + 12.0 + shown_height(st) + 10.0 + 40.0 + PAD).min(room))
+    (w.min(ctx.w - 24.0), (PAD + SEARCH_H + 12.0 + shown_height(st) + 10.0 + 40.0 + PAD).min(room))
 }
 /// Where it is in the middle of the screen. The field stays where it is when typing turns Start into search.
 pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
@@ -135,16 +135,8 @@ pub fn middle(st: &State, ctx: Ctx, s: (f32, f32)) -> Rect {
 pub fn draw(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area().inset(PAD, PAD);
-    let mut top = a.cut_top(48.0);
-    if !searching(st) && !listed(st).is_empty() {
-        let w = (ui.p.measure(AZ, 13.0, 600) + 24.0).max(52.0);
-        let az = top.cut_right(w);
-        top.cut_right(8.0);
-        ui.plate(az, 16.0, c.card);
-        ui.spot(az, tr("Go to a letter"), 16.0, Act::Open(What::Menu(Menu::Letters))).tip = Some(tr("Go to a letter").into());
-        ui.center(AZ, az, 13.0, 600, c.dim);
-    }
-    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 15.0);
+    let top = a.cut_top(SEARCH_H);
+    ui.field(top, Field::Search, tr("Search apps, files and the web"), Some(g::SEARCH), 14.0);
     a.cut_top(12.0);
     if searching(st) {
         return results(ui, a);
@@ -357,11 +349,52 @@ fn grid(ui: &mut Ui, a: &mut Rect, folder: Option<u32>) {
     }
 }
 
+/// Compact pill button used in Start section headers (e.g. "More apps >", "< Back", "A–Z").
+fn header_pill(ui: &mut Ui, row: &mut Rect, label: &str, left: Option<char>, right: Option<char>, act: Act) {
+    let c = ui.c;
+    let tw = ui.p.measure(label, 12.0, 500);
+    let lw = if left.is_some() { 14.0 } else { 0.0 };
+    let rw = if right.is_some() { 14.0 } else { 0.0 };
+    let w = (tw + lw + rw + 20.0).ceil();
+    let r = row.cut_right(w).center(w, 26.0);
+    ui.plate(r, 13.0, c.card);
+    ui.spot(r, label, 13.0, act);
+    let mut inner = r.inset(10.0, 0.0);
+    if let Some(gl) = left {
+        ui.p.icon(gl, inner.cut_left(12.0), 10.0, c.dim);
+        inner.cut_left(2.0);
+    }
+    if let Some(gl) = right {
+        ui.p.icon(gl, inner.cut_right(12.0), 10.0, c.dim);
+        inner.cut_right(2.0);
+    }
+    ui.center(label, inner, 12.0, 500, c.text);
+}
+
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
+    if st.start_view == StartView::AllApps {
+        if listed(st).is_empty() {
+            return;
+        }
+        let mut top = a.cut_top(HEADER).inset(6.0, 0.0);
+        header_pill(ui, &mut top, tr("Back"), Some(g::LEFT), None, Act::StartView(StartView::Pinned));
+        top.cut_right(6.0);
+        let az_w = ui.p.measure(AZ, 12.0, 600) + 18.0;
+        let az = top.cut_right(az_w).center(az_w, 26.0);
+        ui.plate(az, 13.0, c.card);
+        ui.spot(az, tr("Go to a letter"), 13.0, Act::Open(What::Menu(Menu::Letters))).tip = Some(tr("Go to a letter").into());
+        ui.center(AZ, az, 12.0, 600, c.dim);
+        ui.text(tr("All apps"), top, 13.0, 600, c.dim);
+        return all_apps_items(ui, a);
+    }
     if st.cfg.search.pinned {
-        ui.text(tr("Pinned"), a.cut_top(HEADER).inset(6.0, 0.0), 13.0, 600, c.dim);
+        let mut top = a.cut_top(HEADER).inset(6.0, 0.0);
+        if !listed(st).is_empty() {
+            header_pill(ui, &mut top, tr("More apps"), None, Some(g::RIGHT), Act::StartView(StartView::AllApps));
+        }
+        ui.text(tr("Pinned"), top, 13.0, 600, c.dim);
         grid(ui, &mut a, None);
     }
     if recent(st) > 0 {
@@ -387,6 +420,11 @@ pub fn body(ui: &mut Ui) {
     ui.spot(az, tr("Go to a letter"), 9.0, Act::Open(What::Menu(Menu::Letters))).tip = Some(tr("Go to a letter").into());
     ui.center(AZ, az, 12.0, 600, c.dim);
     ui.text(tr("All apps"), top, 13.0, 600, c.dim);
+    all_apps_items(ui, a);
+}
+
+fn all_apps_items(ui: &mut Ui, mut a: Rect) {
+    let st = ui.st;
     if st.cfg.search.apps_as == AppsAs::List {
         return list(ui, a);
     }
@@ -433,6 +471,7 @@ fn list(ui: &mut Ui, mut a: Rect) {
 
 fn results(ui: &mut Ui, mut a: Rect) {
     let (st, c) = (ui.st, ui.c);
+    let history = st.draft(Field::Search).trim().is_empty();
     let mut foot = a.cut_bottom(20.0);
     for (key, what) in [("Enter", tr("Open")), ("Ctrl + Enter", tr("As administrator")), ("↑ ↓", tr("Choose")), ("Esc", tr("Close"))] {
         let w = ui.p.measure(key, 11.0, 600) + 12.0;
@@ -444,6 +483,20 @@ fn results(ui: &mut Ui, mut a: Rect) {
         ui.text(what, foot.cut_left(w), 11.5, 400, c.faint);
     }
     a.cut_bottom(12.0);
+    if history {
+        let mut head = a.cut_top(HEADER).inset(4.0, 0.0);
+        header_pill(ui, &mut head, tr("Back"), Some(g::LEFT), None, Act::StartView(StartView::Pinned));
+        if !st.results.is_empty() {
+            head.cut_right(6.0);
+            header_pill(ui, &mut head, tr("Clear"), None, None, Act::ClearSearchHistory);
+        }
+        ui.text(tr("Recent searches"), head, 13.0, 600, c.dim);
+        a.cut_top(4.0);
+        if st.results.is_empty() {
+            ui.empty(a, g::SEARCH, tr("No recent searches"), tr("Search apps, files and the web"));
+            return;
+        }
+    }
     let mut side = a.cut_right(a.w * 0.4);
     a.cut_right(14.0);
     if st.results.is_empty() {

@@ -1411,9 +1411,19 @@ impl App {
     pub fn edited(&mut self, f: Field) {
         match f {
             Field::Search => {
-                (self.st.results, self.st.selected) = (crate::search::results(&self.st, self.st.draft(f)), 0);
-                self.later(Tick::Files, 120);
-                self.dirty |= topic::SEARCH;
+                let q = self.st.draft(f).to_string();
+                if q.trim().is_empty() {
+                    if self.st.start_view == StartView::Search {
+                        (self.st.results, self.st.selected) = (crate::search::history(&self.st), 0);
+                    } else {
+                        (self.st.results, self.st.selected) = (vec![], 0);
+                    }
+                } else {
+                    self.st.start_view = StartView::Search;
+                    (self.st.results, self.st.selected) = (crate::search::results(&self.st, &q), 0);
+                    self.later(Tick::Files, 120);
+                }
+                self.dirty |= topic::SEARCH | topic::VIEW;
             }
             Field::Town => self.later(Tick::Towns, 350),
             Field::Filter => self.filter_switcher(),
@@ -1444,7 +1454,7 @@ impl App {
         }
         let menu = self.shown.menu.is_some();
         let letters = self.shown.menu.as_ref().is_some_and(|m| m.what == What::Menu(Menu::Letters));
-        let searching = self.panel() == Some(&What::Start) && !self.st.draft(Field::Search).trim().is_empty();
+        let searching = self.panel() == Some(&What::Start) && (self.st.start_view == StartView::Search || !self.st.draft(Field::Search).trim().is_empty());
         match k {
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && self.move_tile(k) => return,
             VK_ESCAPE if menu => return self.leave_menu(),
@@ -1467,6 +1477,9 @@ impl App {
                         self.set_field(None);
                         self.forget_password();
                         self.dirty |= topic::VIEW;
+                    }
+                    _ if self.panel() == Some(&What::Start) && self.st.start_view == StartView::AllApps => {
+                        self.set_start_view(StartView::Pinned);
                     }
                     _ => self.close(true),
                 }
@@ -1806,7 +1819,18 @@ impl App {
                     self.open_menu(What::Menu(Menu::System), here, r.cx(), r.cy());
                 }
             }
-            Key::Search => toggle(self, What::Start, false),
+            Key::Search => {
+                if self.panel() == Some(&What::Start) && self.st.start_view == StartView::Search {
+                    self.close(true);
+                } else if self.panel() == Some(&What::Start) {
+                    self.set_start_view(StartView::Search);
+                } else {
+                    toggle(self, What::Start, false);
+                    if self.panel() == Some(&What::Start) {
+                        self.set_start_view(StartView::Search);
+                    }
+                }
+            }
             Key::Clips => toggle(self, What::Clips, false),
             Key::Sound => toggle(self, What::Quick(Quick::Sound), false),
             Key::Quick => toggle(self, What::Quick(Quick::Main), false),

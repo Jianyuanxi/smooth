@@ -2320,6 +2320,10 @@ impl App {
         }
         let q = self.st.draft(Field::Search).to_string();
         if q.trim().is_empty() {
+            if self.st.start_view == StartView::Search {
+                self.st.results = crate::search::history(&self.st);
+                self.st.selected = self.st.selected.min(self.st.results.len().saturating_sub(1));
+            }
             return;
         }
         self.st.results = crate::search::refresh(&self.st, &q, &self.st.results);
@@ -2779,6 +2783,7 @@ impl App {
         }
         match w {
             What::Start => {
+                self.st.start_view = StartView::Pinned;
                 self.st.start_folder = None;
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
