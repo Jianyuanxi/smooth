@@ -43,15 +43,68 @@ pub fn cols(st: &State, folder: bool) -> usize {
         shape(st).0
     }
 }
-/// The apps listed below the pins.
+/// The apps listed in All apps (Windows Start Menu apps only; desktop shortcuts and Steam games remain searchable).
 fn listed(st: &State) -> Vec<&smooth_platform::apps::App> {
     let s = &st.cfg.search;
-    st.apps.iter().filter(|a| s.all_apps && !s.hidden.contains(&a.id)).collect()
+    st.apps
+        .iter()
+        .filter(|a| {
+            s.all_apps
+                && !s.hidden.contains(&a.id)
+                && !a.id.starts_with("steam:")
+                && !a.id.to_lowercase().ends_with(".lnk")
+                && !a.id.to_lowercase().ends_with(".url")
+        })
+        .collect()
 }
 /// The same as a list.
 fn rows(st: &State) -> Vec<Row> {
     let apps: Vec<(&str, &str)> = listed(st).iter().map(|a| (a.name.as_str(), if st.cfg.search.folders { a.folder.as_str() } else { "" })).collect();
     applist::rows(&apps, &st.open_folders)
+}
+enum GridItem {
+    App(usize),
+    Folder { name: String, open: bool, children: Vec<usize> },
+}
+struct GridSection {
+    letter: char,
+    items: Vec<GridItem>,
+}
+fn grid_sections(st: &State) -> Vec<GridSection> {
+    let mut out: Vec<GridSection> = vec![];
+    for r in rows(st) {
+        match r {
+            Row::Letter(letter) => out.push(GridSection { letter, items: vec![] }),
+            Row::Folder { name, open, .. } => {
+                if let Some(sec) = out.last_mut() {
+                    sec.items.push(GridItem::Folder { name, open, children: vec![] });
+                }
+            }
+            Row::App { at, inside: true } => {
+                if let Some(GridItem::Folder { children, .. }) = out.last_mut().and_then(|s| s.items.last_mut()) {
+                    children.push(at);
+                }
+            }
+            Row::App { at, inside: false } => {
+                if let Some(sec) = out.last_mut() {
+                    sec.items.push(GridItem::App(at));
+                }
+            }
+        }
+    }
+    out
+}
+fn grid_section_height(sec: &GridSection, cols: usize) -> f32 {
+    let mut h = LETTER;
+    for chunk in sec.items.chunks(cols) {
+        h += TILE;
+        for item in chunk {
+            if let GridItem::Folder { open: true, children, .. } = item {
+                h += children.len().div_ceil(cols).max(1) as f32 * TILE + 12.0;
+            }
+        }
+    }
+    h
 }
 fn row_height(r: &Row) -> f32 {
     if matches!(r, Row::Letter(_)) {
@@ -60,15 +113,22 @@ fn row_height(r: &Row) -> f32 {
         APP
     }
 }
+fn showing_all_apps(st: &State) -> bool {
+    st.start_view == StartView::AllApps || !st.cfg.search.pinned
+}
 /// The letters all apps begin with, and how far down each of them is.
 pub fn letters(st: &State) -> Vec<(char, f32)> {
-    let mut y = if st.start_view == StartView::AllApps {
-        HEADER
-    } else {
-        pins_height(st, usize::MAX) + files_height(st) + HEADING
-    };
+    let mut y = HEADER;
     match st.cfg.search.apps_as {
-        AppsAs::Grid => applist::letters(listed(st).iter().map(|a| a.name.as_str())).into_iter().map(|(l, i)| (l, y + (i / cols(st, false)) as f32 * TILE)).collect(),
+        AppsAs::Grid => {
+            let cols = cols(st, false);
+            let mut out = vec![];
+            for sec in grid_sections(st) {
+                out.push((sec.letter, y));
+                y += grid_section_height(&sec, cols);
+            }
+            out
+        }
         AppsAs::List => {
             let mut out = vec![];
             for r in rows(st) {
@@ -100,20 +160,23 @@ fn files_height(st: &State) -> f32 {
     }
 }
 fn list_height(st: &State) -> f32 {
-    let apps = match st.cfg.search.apps_as {
-        _ if listed(st).is_empty() => 0.0,
-        AppsAs::Grid => (if st.start_view == StartView::AllApps { HEADER } else { HEADING }) + listed(st).len().div_ceil(cols(st, false)) as f32 * TILE,
-        AppsAs::List => (if st.start_view == StartView::AllApps { HEADER } else { HEADING }) + rows(st).iter().map(row_height).sum::<f32>(),
-    };
-    if st.start_view == StartView::AllApps {
-        return apps;
+    if showing_all_apps(st) {
+        let cols = cols(st, false);
+        return match st.cfg.search.apps_as {
+            _ if listed(st).is_empty() => 0.0,
+            AppsAs::Grid => HEADER + grid_sections(st).iter().map(|s| grid_section_height(s, cols)).sum::<f32>(),
+            AppsAs::List => HEADER + rows(st).iter().map(row_height).sum::<f32>(),
+        };
     }
-    pins_height(st, usize::MAX) + files_height(st) + apps
+    pins_height(st, usize::MAX) + files_height(st)
 }
-/// The first rows of pins, the recent files, and enough of all apps to see that there is more below.
+/// Fixed body height matching native Windows 11 Start proportions.
 fn shown_height(st: &State) -> f32 {
-    let (_, pins, apps) = shape(st);
-    pins_height(st, pins) + files_height(st) + if listed(st).is_empty() { 0.0 } else { HEADING + apps * TILE }
+    match st.cfg.search.start_size {
+        StartSize::Small => 460.0,
+        StartSize::Normal => 568.0,
+        StartSize::Large => 650.0,
+    }
 }
 
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
@@ -374,13 +437,15 @@ fn header_pill(ui: &mut Ui, row: &mut Rect, label: &str, left: Option<char>, rig
 pub fn body(ui: &mut Ui) {
     let (st, c) = (ui.st, ui.c);
     let mut a = ui.p.area();
-    if st.start_view == StartView::AllApps {
+    if showing_all_apps(st) {
         if listed(st).is_empty() {
             return;
         }
         let mut top = a.cut_top(HEADER).inset(6.0, 0.0);
-        header_pill(ui, &mut top, tr("Back"), Some(g::LEFT), None, Act::StartView(StartView::Pinned));
-        top.cut_right(6.0);
+        if st.cfg.search.pinned {
+            header_pill(ui, &mut top, tr("Back"), Some(g::LEFT), None, Act::StartView(StartView::Pinned));
+            top.cut_right(6.0);
+        }
         let az_w = ui.p.measure(AZ, 12.0, 600) + 18.0;
         let az = top.cut_right(az_w).center(az_w, 26.0);
         ui.plate(az, 13.0, c.card);
@@ -410,31 +475,60 @@ pub fn body(ui: &mut Ui) {
             }
         }
     }
-    // The list takes a moment after the start.
-    if listed(st).is_empty() {
-        return;
-    }
-    let mut top = a.cut_top(HEADING).inset(6.0, 0.0);
-    let w = ui.p.measure(AZ, 12.0, 600) + 20.0;
-    let az = top.cut_right(w).center(w, 24.0);
-    ui.spot(az, tr("Go to a letter"), 9.0, Act::Open(What::Menu(Menu::Letters))).tip = Some(tr("Go to a letter").into());
-    ui.center(AZ, az, 12.0, 600, c.dim);
-    ui.text(tr("All apps"), top, 13.0, 600, c.dim);
-    all_apps_items(ui, a);
 }
 
 fn all_apps_items(ui: &mut Ui, mut a: Rect) {
-    let st = ui.st;
+    let (st, c) = (ui.st, ui.c);
     if st.cfg.search.apps_as == AppsAs::List {
         return list(ui, a);
     }
+    let all = listed(st);
     let cols = cols(st, false);
-    for row in listed(st).chunks(cols) {
-        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(cols, 0.0)) {
-            let q = r.inset(4.0, 3.0);
-            ui.spot(q, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
-            app_icon(ui, tile_icon(q), &app.id);
-            tile_name(ui, r, &app.name);
+    for sec in grid_sections(st) {
+        let lr = a.cut_top(LETTER).inset(6.0, 0.0);
+        let l = sec.letter.to_string();
+        ui.spot(rect(lr.x, lr.y, 36.0, lr.h), &l, 9.0, Act::Open(What::Menu(Menu::Letters))).detail = tr("Go to a letter").into();
+        ui.text(&l, lr.inset(10.0, 0.0), 12.5, 600, c.dim);
+        for chunk in sec.items.chunks(cols) {
+            for (item, r) in chunk.iter().zip(a.cut_top(TILE).columns(cols, 0.0)) {
+                let q = r.inset(4.0, 3.0);
+                match item {
+                    GridItem::App(at) => {
+                        let app = all[*at];
+                        ui.spot(q, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+                        app_icon(ui, tile_icon(q), &app.id);
+                        tile_name(ui, r, &app.name);
+                    }
+                    GridItem::Folder { name, open, .. } => {
+                        let s = ui.spot(q, name, 16.0, Act::AppFolder(name.clone()));
+                        s.role = Role::Toggle(*open);
+                        s.detail = tr("Folder").into();
+                        s.tip = Some(name.clone());
+                        if *open {
+                            ui.chosen(q, 16.0, 0.14);
+                        }
+                        let preview = all.iter().filter(|a| a.folder.eq_ignore_ascii_case(name)).map(|a| a.id.as_str());
+                        folder_icon(ui, tile_icon(q), preview);
+                        tile_name(ui, r, name);
+                    }
+                }
+            }
+            for item in chunk {
+                let GridItem::Folder { open: true, children, .. } = item else { continue };
+                let rows_n = children.len().div_ceil(cols).max(1);
+                let mut box_r = a.cut_top(rows_n as f32 * TILE + 12.0).inset(4.0, 4.0);
+                ui.plate(box_r, 14.0, c.card);
+                box_r = box_r.inset(0.0, 2.0);
+                for sub in children.chunks(cols) {
+                    for (&at, r) in sub.iter().zip(box_r.cut_top(TILE).columns(cols, 0.0)) {
+                        let app = all[at];
+                        let q = r.inset(4.0, 3.0);
+                        ui.spot(q, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+                        app_icon(ui, tile_icon(q), &app.id);
+                        tile_name(ui, r, &app.name);
+                    }
+                }
+            }
         }
     }
 }
@@ -590,9 +684,11 @@ mod tests {
     #[test]
     fn a_letter_leads_to_where_its_apps_are() {
         let mut st = state(Config::default());
+        st.start_view = StartView::AllApps;
         st.apps = ["Alpha", "Beta", "Bravo", "Calc", "Delta", "Echo", "Fax", "Golf"].map(|n| smooth_platform::apps::App { id: n.into(), name: n.into(), ..Default::default() }).into();
-        let top = pins_height(&st, usize::MAX) + HEADING;
-        assert_eq!(letters(&st).iter().find(|l| l.0 == 'G'), Some(&('G', top + TILE)));
+        let top = HEADER;
+        // 6 letters before G (A..F), each with a letter header and 1 grid row.
+        assert_eq!(letters(&st).iter().find(|l| l.0 == 'G'), Some(&('G', top + 6.0 * (LETTER + TILE))));
         st.cfg.search.apps_as = AppsAs::List;
         assert_eq!(letters(&st)[1], ('B', top + LETTER + APP));
         assert_eq!(list_height(&st), top + 7.0 * LETTER + 8.0 * APP);

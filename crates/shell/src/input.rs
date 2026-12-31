@@ -742,6 +742,9 @@ impl App {
             }
             (Act::Field(f), Button::Left) => {
                 self.set_field(Some(*f));
+                if *f == Field::Search && self.panel() == Some(&What::Start) && self.st.start_view != StartView::Search {
+                    self.set_start_view(StartView::Search);
+                }
                 self.place_caret(n, slot, *f, x, win::held(VK_SHIFT));
                 Grab::Text(*f, slot)
             }
