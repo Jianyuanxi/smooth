@@ -515,8 +515,8 @@ pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, col: 
     }
 }
 
-/// Full-pill duotone battery with smaller crisp centered charging bolt (Scheme E).
-pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color) {
+/// Full-pill duotone battery with smooth charging bolt slide/scale/fade entrance (Scheme E).
+pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color, charge_anim: f32) {
     let body = rect(r.x + 0.5, r.cy() - 5.5, 18.5, 11.0);
     ui.p.fill(body, 5.5, col.alpha(0.20));
     ui.p.stroke(body, 5.5, 1.15, col.alpha(0.55));
@@ -528,9 +528,12 @@ pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery
         let fw = (inner.w * pct).max(4.0);
         ui.p.fill(rect(inner.x, inner.y, fw, inner.h), 3.5, col);
     }
-    if b.plugged {
+    let t = charge_anim.clamp(0.0, 1.0);
+    if t > 0.02 {
         let bolt_col = if b.percent >= 45 { ui.c.on_accent } else { text_col };
-        ui.p.icon(g::BOLT, body, 7.2, bolt_col);
+        let size = 7.2 * (0.45 + 0.55 * t);
+        let y_off = (1.0 - t) * 3.2;
+        ui.p.icon(g::BOLT, body.offset(0.0, y_off), size, bolt_col.alpha(t));
     }
 }
 
@@ -787,7 +790,8 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                                 let b = *b;
                                 let col = battery_color(&b, &c, c.text);
                                 let text_col = c.text;
-                                f.add(22.5, move |ui, r| draw_battery(ui, r, &b, col, text_col));
+                                let charge_a = st.charge_shown();
+                                f.add(22.5, move |ui, r| draw_battery(ui, r, &b, col, text_col, charge_a));
                                 let low = b.percent <= Status::LOW && !b.plugged;
                                 let number = match st.cfg.status.battery_percent {
                                     Percentage::Always => true,

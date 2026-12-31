@@ -534,7 +534,7 @@ fn main(ui: &mut Ui, mut a: Rect) {
     ui.icon_button(foot.cut_right(36.0), g::LOCK, tr("Lock"), Act::Session(Session::Lock));
     if let Some(b) = &st.battery {
         let col = battery_color(b, &c, c.text);
-        super::bar::draw_battery(ui, foot.cut_left(24.0), b, col, c.text);
+        super::bar::draw_battery(ui, foot.cut_left(24.0), b, col, c.text, st.charge_shown());
         foot.cut_left(6.0);
         let left = b.minutes.map(|m| format!(" · {}", smooth_core::i18n::span(m as i64 * 60))).unwrap_or_default();
         let text = smooth_core::i18n::percent(b.percent) + &left;

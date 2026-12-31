@@ -661,9 +661,10 @@ pub struct State {
     pub cover: Option<(Arc<Pixels>, Rc<Bitmap>, Option<Color>)>,
     pub levels: [f32; os::audio::BANDS],
     pub sound: os::audio::Sound,
-    /// Animated volume level and mute crossfade (`0.0..=1.0`) for smooth bar/slider icon transitions.
+    /// Animated volume level, mute crossfade, and battery charging bolt entrance (`0.0..=1.0`).
     pub vol_anim: Option<f32>,
     pub mute_anim: Option<f32>,
+    pub charge_anim: Option<f32>,
     pub mixer: bool,
     pub net: os::net::Net,
     pub battery: Option<os::power::Battery>,
@@ -888,6 +889,7 @@ impl State {
             sound: Default::default(),
             vol_anim: None,
             mute_anim: None,
+            charge_anim: None,
             mixer: false,
             net: Default::default(),
             battery: None,
@@ -1241,6 +1243,9 @@ impl State {
     }
     pub fn mute_shown(&self) -> f32 {
         self.mute_anim.unwrap_or(if self.sound_muted() { 1.0 } else { 0.0 })
+    }
+    pub fn charge_shown(&self) -> f32 {
+        self.charge_anim.unwrap_or(if self.battery.is_some_and(|b| b.plugged) { 1.0 } else { 0.0 })
     }
     /// The pinned tray icons, as they would be if the one on the pointer were let go now.
     pub fn tray_pins(&self) -> Vec<usize> {

@@ -1047,19 +1047,36 @@ impl App {
                 let muted = self.st.sound_muted();
                 let tv = if muted { 0.0 } else { self.st.sound.volume };
                 let tm = if muted { 1.0 } else { 0.0 };
+                let tc = if self.st.battery.is_some_and(|b| b.plugged) { 1.0 } else { 0.0 };
                 let v = self.st.vol_shown();
                 let m = self.st.mute_shown();
+                let ch = self.st.charge_shown();
                 let nv = v + (tv - v) * 0.24;
                 let nm = m + (tm - m) * 0.24;
-                if (tv - nv).abs() < 0.006 && (tm - nm).abs() < 0.006 {
+                let nc = ch + (tc - ch) * 0.22;
+                let sound_done = (tv - nv).abs() < 0.006 && (tm - nm).abs() < 0.006;
+                let charge_done = (tc - nc).abs() < 0.006;
+                if sound_done {
                     self.st.vol_anim = Some(tv);
                     self.st.mute_anim = Some(tm);
                 } else {
                     self.st.vol_anim = Some(nv);
                     self.st.mute_anim = Some(nm);
+                }
+                if charge_done {
+                    self.st.charge_anim = Some(tc);
+                } else {
+                    self.st.charge_anim = Some(nc);
+                }
+                if !sound_done || !charge_done {
                     self.after(Tick::VolumeAnim, 16);
                 }
-                self.dirty |= topic::SOUND;
+                if (tv - v).abs() > 0.001 || (tm - m).abs() > 0.001 {
+                    self.dirty |= topic::SOUND;
+                }
+                if (tc - ch).abs() > 0.001 {
+                    self.dirty |= topic::POWER;
+                }
             }
             Tick::Apps => {
                 self.apps_at = None;
@@ -2658,6 +2675,14 @@ impl App {
         let before = self.st.battery;
         let b = power::battery();
         if b != before {
+            let was_plugged = before.is_some_and(|x| x.plugged);
+            let now_plugged = b.is_some_and(|x| x.plugged);
+            if before.is_some() && was_plugged != now_plugged {
+                self.st.charge_anim = Some(self.st.charge_shown());
+                self.after(Tick::VolumeAnim, 16);
+            } else if before.is_none() {
+                self.st.charge_anim = Some(if now_plugged { 1.0 } else { 0.0 });
+            }
             self.st.battery = b;
             self.dirty |= topic::POWER;
         }
