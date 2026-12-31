@@ -496,20 +496,41 @@ fn for_dialogs() {
 }
 
 /// Bring a window to the front and give it the keyboard.
+fn is_foreground(w: HWND) -> bool {
+    unsafe {
+        let fg = GetForegroundWindow();
+        if fg == w {
+            return true;
+        }
+        if fg.is_invalid() {
+            return false;
+        }
+        GetAncestor(fg, GA_ROOTOWNER) == GetAncestor(w, GA_ROOTOWNER)
+    }
+}
+
 pub fn foreground(w: HWND) {
     unsafe {
         // Windows grants the right to do so to whoever sent the last input. While some games or Qt/layered apps
-        // hold focus or foreground lock, `SetForegroundWindow` can silently fail or fail to raise the target in
-        // Z-order; fall back to `SwitchToThisWindow` (the same path Windows Alt+Tab uses) and `BringWindowToTop`.
+        // hold focus or foreground lock, `SetForegroundWindow` can fail to transfer focus or raise Z-order.
+        // Avoid calling `SwitchToThisWindow(w, true)` on a maximized non-minimized window because Windows may
+        // un-maximize it; prefer `AttachThreadInput` + `BringWindowToTop` + `SetForegroundWindow` first.
         let nothing = [INPUT { r#type: INPUT_MOUSE, ..Default::default() }];
         let _ = SendInput(&nothing, size_of::<INPUT>() as i32);
-        let ok = SetForegroundWindow(w).as_bool() && GetForegroundWindow() == w;
-        if !ok {
+        if SetForegroundWindow(w).as_bool() && is_foreground(w) {
+            return;
+        }
+        let fg = GetForegroundWindow();
+        let fg_tid = if !fg.is_invalid() { GetWindowThreadProcessId(fg, None) } else { 0 };
+        let cur_tid = GetCurrentThreadId();
+        let attached = fg_tid != 0 && fg_tid != cur_tid && AttachThreadInput(cur_tid, fg_tid, true).as_bool();
+        let _ = BringWindowToTop(w);
+        let _ = SetForegroundWindow(w);
+        if attached {
+            let _ = AttachThreadInput(cur_tid, fg_tid, false);
+        }
+        if !is_foreground(w) && (!IsZoomed(w).as_bool() || IsIconic(w).as_bool()) {
             SwitchToThisWindow(w, true);
-            if GetForegroundWindow() != w {
-                let _ = BringWindowToTop(w);
-                let _ = SetForegroundWindow(w);
-            }
         }
     }
 }
