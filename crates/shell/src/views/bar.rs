@@ -535,8 +535,15 @@ fn tray(f: &mut Flow, st: &State, ctx: Ctx) {
             ui.spot(q, tr("In the background"), 11.0, Act::Toggle(What::Widget(Island::Tray))).alt = Act::Open(What::Quick(Quick::Tray));
         });
     }
-    for &i in &pins[..visible] {
-        f.add(32.0, |ui, r| super::quick::tray_icon(ui, i, r.center(32.0, 32.0)));
+    for (pos, &i) in pins[..visible].iter().enumerate() {
+        let is_last = pos + 1 == visible;
+        f.add(32.0, |ui, r| {
+            let q = r.center(32.0, 32.0);
+            super::quick::tray_icon(ui, i, q);
+            if is_last && ui.st.tray_drag.as_ref().is_some_and(|d| d.to == smooth_core::config::TrayDrop::Pin(None)) {
+                ui.p.fill(rect(q.right() - 2.5, q.cy() - 10.0, 2.5, 20.0), 1.25, ui.c.accent);
+            }
+        });
     }
     if visible < pins.len() && !arrow {
         f.add(36.0, |ui, r| {

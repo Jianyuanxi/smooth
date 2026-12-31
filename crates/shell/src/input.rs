@@ -310,9 +310,8 @@ impl App {
                 let _ = s.hold(self.motion, &b, (24.0, 24.0), self.last, 0.0);
             }
         }
-        // The one that has made room is under the pointer now, and is not asked to go back.
-        let mine = matches!(&to, TrayDrop::Among(k) if *k == d.key);
-        if let Some(d) = self.st.tray_drag.as_mut().filter(|d| d.to != to && !mine) {
+        let to = if matches!(&to, TrayDrop::Among(k) if *k == d.key) { TrayDrop::Keep } else { to };
+        if let Some(d) = self.st.tray_drag.as_mut().filter(|d| d.to != to) {
             d.to = to;
             self.dirty |= topic::TRAY;
         }
@@ -322,12 +321,15 @@ impl App {
             s.let_go(self.motion, true);
         }
         self.dirty |= topic::TRAY;
-        let row: Vec<String> = self.st.tray_icons().into_iter().map(|i| self.st.tray[i].pin_key.clone()).collect();
+        let mut row: Vec<String> = self.st.tray_icons().into_iter().map(|i| self.st.tray[i].pin_key.clone()).collect();
         let Some(d) = self.st.tray_drag.take().filter(|_| !keep) else { return };
         self.set(|c| {
             d.pins(&mut c.bar);
-            if matches!(d.to, TrayDrop::Among(_)) {
-                c.bar.tray_order = smooth_core::layout::reorder(&c.bar.tray_order, &row);
+            if let TrayDrop::Among(there) = &d.to {
+                if let (Some(from), Some(to)) = (row.iter().position(|k| *k == d.key), row.iter().position(|k| *k == *there)) {
+                    smooth_core::layout::move_item(&mut row, from, to);
+                    c.bar.tray_order = smooth_core::layout::reorder(&c.bar.tray_order, &row);
+                }
             }
         });
     }

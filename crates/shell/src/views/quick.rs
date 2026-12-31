@@ -50,11 +50,18 @@ pub(super) fn toggle_hidden(key: String) -> Act {
 
 pub(super) fn tray_icon(ui: &mut Ui, i: usize, q: Rect) {
     let (tip, key) = (tray_label(ui.st, i), ui.st.tray[i].pin_key.clone());
-    if ui.st.tray_drag.as_ref().is_some_and(|d| d.key == key) {
-        // Vertical insertion bar marking where the dragged tray icon will land.
-        ui.p.fill(rect(q.x + 1.0, q.cy() - 10.0, 2.5, 20.0), 1.25, ui.c.accent);
-    } else {
-        ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0));
+    // Keep all icons stationary during drag; only draw a vertical insertion line at the target slot.
+    ui.picture(&IconRef::File(format!("tray:{i}")), q.center(16.0, 16.0));
+    if let Some(d) = &ui.st.tray_drag {
+        let insert_here = d.key != key
+            && match &d.to {
+                smooth_core::config::TrayDrop::Among(target) => target == &key,
+                smooth_core::config::TrayDrop::Pin(Some(before)) => before == &key,
+                _ => false,
+            };
+        if insert_here {
+            ui.p.fill(rect(q.x, q.cy() - 10.0, 2.5, 20.0), 1.25, ui.c.accent);
+        }
     }
     let s = ui.spot(q, &tip, 11.0, Act::Tray(i));
     s.alt = Act::TrayMenu(i);
