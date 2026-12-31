@@ -388,7 +388,7 @@ impl App {
         if self.shown.menu.is_some() {
             slot == Slot::Menu
         } else {
-            self.st.start_folder.is_none() || slot == Slot::Sheet
+            !self.st.any_start_folder() || slot == Slot::Sheet
         }
     }
 
@@ -675,7 +675,7 @@ impl App {
             return self.close(true);
         }
         // Dismiss only the top layer. The click must not launch an app behind the folder.
-        if self.shown.menu.is_none() && self.st.start_folder.is_some() && !matches!(hit, Some((Slot::Sheet, _))) {
+        if self.shown.menu.is_none() && self.st.any_start_folder() && !matches!(hit, Some((Slot::Sheet, _))) {
             return self.show_folder(None);
         }
         let Some((slot, place)) = hit else {
@@ -1264,7 +1264,7 @@ impl App {
     /// The field that has the caret when nothing else does.
     fn home_field(&self) -> Option<Field> {
         match self.panel()? {
-            What::Start if self.st.start_folder.is_some() => None,
+            What::Start if self.st.any_start_folder() => None,
             What::Start => Some(Field::Search),
             What::Clips => Some(Field::Clips),
             What::Settings(_) => Some(Field::Find),
@@ -1461,7 +1461,7 @@ impl App {
         match k {
             VK_LEFT | VK_RIGHT | VK_UP | VK_DOWN if ctrl && !menu && self.move_tile(k) => return,
             VK_ESCAPE if menu => return self.leave_menu(),
-            VK_ESCAPE if self.st.start_folder.is_some() => {
+            VK_ESCAPE if self.st.any_start_folder() => {
                 if self.st.field == Some(Field::FolderName) {
                     self.st.drafts.remove(&Field::FolderName);
                     return self.set_field(None);

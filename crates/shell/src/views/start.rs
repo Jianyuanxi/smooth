@@ -64,25 +64,22 @@ fn rows(st: &State) -> Vec<Row> {
 }
 enum GridItem {
     App(usize),
-    Folder { name: String, open: bool, children: Vec<usize> },
+    Folder(String),
 }
 struct GridSection {
     letter: char,
     items: Vec<GridItem>,
 }
 fn grid_sections(st: &State) -> Vec<GridSection> {
+    let apps: Vec<(&str, &str)> = listed(st).iter().map(|a| (a.name.as_str(), if st.cfg.search.folders { a.folder.as_str() } else { "" })).collect();
+    let empty = std::collections::BTreeSet::new();
     let mut out: Vec<GridSection> = vec![];
-    for r in rows(st) {
+    for r in applist::rows(&apps, &empty) {
         match r {
             Row::Letter(letter) => out.push(GridSection { letter, items: vec![] }),
-            Row::Folder { name, open, .. } => {
+            Row::Folder { name, .. } => {
                 if let Some(sec) = out.last_mut() {
-                    sec.items.push(GridItem::Folder { name, open, children: vec![] });
-                }
-            }
-            Row::App { at, inside: true } => {
-                if let Some(GridItem::Folder { children, .. }) = out.last_mut().and_then(|s| s.items.last_mut()) {
-                    children.push(at);
+                    sec.items.push(GridItem::Folder(name));
                 }
             }
             Row::App { at, inside: false } => {
@@ -90,21 +87,13 @@ fn grid_sections(st: &State) -> Vec<GridSection> {
                     sec.items.push(GridItem::App(at));
                 }
             }
+            Row::App { inside: true, .. } => {}
         }
     }
     out
 }
 fn grid_section_height(sec: &GridSection, cols: usize) -> f32 {
-    let mut h = LETTER;
-    for chunk in sec.items.chunks(cols) {
-        h += TILE;
-        for item in chunk {
-            if let GridItem::Folder { open: true, children, .. } = item {
-                h += children.len().div_ceil(cols).max(1) as f32 * TILE + 12.0;
-            }
-        }
-    }
-    h
+    LETTER + sec.items.len().div_ceil(cols) as f32 * TILE
 }
 fn row_height(r: &Row) -> f32 {
     if matches!(r, Row::Letter(_)) {
@@ -337,6 +326,41 @@ pub fn folder_body(ui: &mut Ui) {
     grid(ui, &mut a, Some(f.id));
 }
 
+fn app_folder_apps<'a>(st: &'a State, name: &str) -> Vec<&'a smooth_platform::apps::App> {
+    let mut out: Vec<_> = listed(st).into_iter().filter(|a| a.folder.eq_ignore_ascii_case(name)).collect();
+    out.sort_by_cached_key(|a| a.name.to_lowercase());
+    out
+}
+
+pub fn app_folder_size(st: &State, ctx: Ctx, name: &str) -> (f32, f32) {
+    let count = app_folder_apps(st, name).len();
+    let rows = count.div_ceil(FOLDER_COLS).clamp(1, 3);
+    let height = 80.0 + TILE * rows as f32;
+    (436.0, height.min(size(st, ctx).1 - 32.0))
+}
+
+pub fn app_folder(ui: &mut Ui, name: &str) {
+    let mut a = ui.p.area().inset(PAD, PAD);
+    let header = a.cut_top(38.0);
+    ui.center(name, header.inset(8.0, 0.0), 16.0, 600, ui.c.text);
+    a.cut_top(6.0);
+    let count = app_folder_apps(ui.st, name).len();
+    ui.out.body = Some((a, TILE * count.div_ceil(FOLDER_COLS).max(1) as f32));
+}
+
+pub fn app_folder_body(ui: &mut Ui, name: &str) {
+    let apps = app_folder_apps(ui.st, name);
+    let mut a = ui.p.area();
+    for row in apps.chunks(FOLDER_COLS) {
+        for (app, r) in row.iter().zip(a.cut_top(TILE).columns(FOLDER_COLS, 0.0)) {
+            let q = r.inset(4.0, 3.0);
+            ui.spot(q, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
+            app_icon(ui, tile_icon(q), &app.id);
+            tile_name(ui, r, &app.name);
+        }
+    }
+}
+
 /// The icon inside the shortcut's clickable area, also the origin of a folder opening.
 pub fn tile_icon(spot: Rect) -> Rect {
     rect(spot.cx() - ICON_SIZE / 2.0, spot.y + 12.0, ICON_SIZE, ICON_SIZE)
@@ -499,33 +523,13 @@ fn all_apps_items(ui: &mut Ui, mut a: Rect) {
                         app_icon(ui, tile_icon(q), &app.id);
                         tile_name(ui, r, &app.name);
                     }
-                    GridItem::Folder { name, open, .. } => {
+                    GridItem::Folder(name) => {
                         let s = ui.spot(q, name, 16.0, Act::AppFolder(name.clone()));
-                        s.role = Role::Toggle(*open);
                         s.detail = tr("Folder").into();
                         s.tip = Some(name.clone());
-                        if *open {
-                            ui.chosen(q, 16.0, 0.14);
-                        }
                         let preview = all.iter().filter(|a| a.folder.eq_ignore_ascii_case(name)).map(|a| a.id.as_str());
                         folder_icon(ui, tile_icon(q), preview);
                         tile_name(ui, r, name);
-                    }
-                }
-            }
-            for item in chunk {
-                let GridItem::Folder { open: true, children, .. } = item else { continue };
-                let rows_n = children.len().div_ceil(cols).max(1);
-                let mut box_r = a.cut_top(rows_n as f32 * TILE + 12.0).inset(4.0, 4.0);
-                ui.plate(box_r, 14.0, c.card);
-                box_r = box_r.inset(0.0, 2.0);
-                for sub in children.chunks(cols) {
-                    for (&at, r) in sub.iter().zip(box_r.cut_top(TILE).columns(cols, 0.0)) {
-                        let app = all[at];
-                        let q = r.inset(4.0, 3.0);
-                        ui.spot(q, &app.name, 16.0, Act::Launch(app.id.clone())).alt = Act::Open(What::Menu(Menu::StartApp(app.id.clone())));
-                        app_icon(ui, tile_icon(q), &app.id);
-                        tile_name(ui, r, &app.name);
                     }
                 }
             }

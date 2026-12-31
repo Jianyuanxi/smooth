@@ -2118,6 +2118,7 @@ impl App {
         self.grab = crate::input::Grab::None;
         self.st.pin_drag = None;
         self.st.start_folder = None;
+        self.st.start_app_folder = None;
         self.cancel(Tick::StartGroup);
         self.st.tray_drag = None;
         self.gfx.recover();
@@ -2681,6 +2682,7 @@ impl App {
         }
         if what != What::Start {
             self.st.start_folder = None;
+            self.st.start_app_folder = None;
         }
         self.clear_tray_menu();
         self.close_menu();
@@ -2785,6 +2787,7 @@ impl App {
             What::Start => {
                 self.st.start_view = StartView::Pinned;
                 self.st.start_folder = None;
+                self.st.start_app_folder = None;
                 self.st.drafts.insert(Field::Search, TextBox::default());
                 (self.st.results, self.st.selected) = (vec![], 0);
                 self.st.can_hibernate = util::session::can_hibernate();
@@ -2872,6 +2875,7 @@ impl App {
         self.commit_field();
         self.set_field(None);
         self.st.start_folder = None;
+        self.st.start_app_folder = None;
         self.forget_password();
         self.st.only = None;
         if matches!(p.what, What::Welcome(_)) && !self.st.cfg.general.welcomed {

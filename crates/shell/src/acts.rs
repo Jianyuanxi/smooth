@@ -214,10 +214,14 @@ impl App {
             }
             Act::TakePins => jobs::start_pins(&self.link),
             Act::AppFolder(name) => {
-                if !self.st.open_folders.remove(&name) {
-                    self.st.open_folders.insert(name);
+                if self.st.cfg.search.apps_as == smooth_core::config::AppsAs::Grid {
+                    self.show_app_folder(Some(name));
+                } else {
+                    if !self.st.open_folders.remove(&name) {
+                        self.st.open_folders.insert(name);
+                    }
+                    self.dirty |= topic::VIEW;
                 }
-                self.dirty |= topic::VIEW;
             }
             Act::Letter(l) => self.go_to_letter(at.monitor, l, false),
             Act::Ungroup(id) => self.arrange(|p| p.ungroup(id)),
@@ -997,6 +1001,7 @@ impl App {
     pub fn set_start_view(&mut self, view: StartView) {
         self.st.start_view = view;
         self.st.start_folder = None;
+        self.st.start_app_folder = None;
         self.show_focus(None);
         match view {
             StartView::Search => {
@@ -1045,6 +1050,16 @@ impl App {
         self.show_focus(None);
         self.set_field(id.is_none().then_some(Field::Search));
         self.st.start_folder = id;
+        self.st.start_app_folder = None;
+        self.shown.tip = None;
+        self.cancel(Tick::Tip);
+        self.dirty |= topic::VIEW;
+    }
+    pub fn show_app_folder(&mut self, name: Option<String>) {
+        self.show_focus(None);
+        self.set_field(name.is_none().then_some(Field::Search));
+        self.st.start_folder = None;
+        self.st.start_app_folder = name;
         self.shown.tip = None;
         self.cancel(Tick::Tip);
         self.dirty |= topic::VIEW;
