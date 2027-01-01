@@ -1651,11 +1651,11 @@ impl App {
                     self.dirty |= topic::SOUND;
                     // The first news only says how things are.
                     let there = std::mem::replace(&mut self.output, self.st.sound.device.clone());
-                    if there.is_empty() {
+                    if there.is_empty() && self.st.vol_anim.is_none() {
                         let muted = self.st.sound_muted();
                         self.st.vol_anim = Some(if muted { 0.0 } else { self.st.sound.volume });
                         self.st.mute_anim = Some(if muted { 1.0 } else { 0.0 });
-                    } else if turned {
+                    } else if turned || there != self.st.sound.device {
                         self.st.vol_anim = Some(prev_v);
                         self.st.mute_anim = Some(prev_m);
                         self.after(Tick::VolumeAnim, 16);

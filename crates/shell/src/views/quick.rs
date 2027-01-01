@@ -491,7 +491,8 @@ fn main(ui: &mut Ui, mut a: Rect) {
     volume.cut_right(6.0);
     let loud = if st.sound.muted { 0.0 } else { st.sound.volume };
     ui.slider(volume, loud, None, tr("Volume"), Slide::Volume).alt = Act::Open(What::Quick(Quick::Sound));
-    super::bar::draw_volume(ui, rect(volume.x, volume.y, volume.h, volume.h), st.vol_shown(), st.mute_shown(), c.on_accent);
+    let no_dev = st.sound.device.is_empty() && st.sound.devices.is_empty();
+    super::bar::draw_volume(ui, rect(volume.x, volume.y, volume.h, volume.h), st.vol_shown(), st.mute_shown(), no_dev, c.on_accent);
     level(ui, volume, loud, &if st.sound.muted { tr("Muted").to_string() } else { percent(loud) });
     a.cut_top(10.0);
 

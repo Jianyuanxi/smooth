@@ -477,14 +477,22 @@ pub(super) fn draw_ethernet(ui: &Ui, r: Rect, col: Color) {
     ui.p.line((r.cx() - 3.4, screen.bottom() + 1.8), (r.cx() + 3.4, screen.bottom() + 1.8), 1.5, col);
 }
 
-/// Rounded speaker with smooth wave expansion and mute/unmute crossfade animation (10.6px tall, 1.5px stroke).
-pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, col: Color) {
+/// Rounded speaker with smooth wave expansion, mute/unmute crossfade, and red-badge no-device error state (10.6px tall, 1.5px stroke).
+pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, no_device: bool, col: Color) {
     let (cx, cy) = (r.cx(), r.cy());
     // Rounded speaker body.
     ui.p.fill(rect(cx - 7.2, cy - 2.5, 3.8, 5.0), 1.35, col);
     let cone_box = rect(cx - 7.2, cy - 5.2, 14.4, 10.4);
     let cone = vec![(2.5, 2.7), (6.2, 0.5), (6.9, 0.9), (6.9, 9.5), (6.2, 9.9), (2.5, 7.7)];
     ui.p.contours(&[cone], cone_box, col);
+    if no_device {
+        let bx = cx + 4.2;
+        ui.p.circle(bx, cy, 3.9, ui.c.bad);
+        let h = 1.65;
+        ui.p.line((bx - h, cy - h), (bx + h, cy + h), 1.35, Color::WHITE);
+        ui.p.line((bx + h, cy - h), (bx - h, cy + h), 1.35, Color::WHITE);
+        return;
+    }
     let m = mute_anim.clamp(0.0, 1.0);
     let wave_vis = 1.0 - m;
     if wave_vis > 0.02 {
@@ -774,10 +782,11 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                                 }
                             }
                             (Symbol::Sound, _) => {
+                                let no_dev = st.sound.device.is_empty() && st.sound.devices.is_empty();
                                 let muted = st.sound_muted();
-                                let col = if muted { c.dim } else { c.text };
+                                let col = if muted || no_dev { c.dim } else { c.text };
                                 let (vol, mute_a) = (st.vol_shown(), st.mute_shown());
-                                f.add(19.0, move |ui, r| draw_volume(ui, r, vol, mute_a, col));
+                                f.add(19.0, move |ui, r| draw_volume(ui, r, vol, mute_a, no_dev, col));
                             }
                             (Symbol::Battery, Some(b)) => {
                                 let b = *b;
