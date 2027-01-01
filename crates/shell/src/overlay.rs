@@ -968,11 +968,11 @@ impl Overlay {
     }
     /// Live pictures of windows belong to the compositor, not to our glass, so they are placed by hand. They
     /// cannot travel with it: they go when it sets out, and come when it is there.
-    fn pictures(&mut self, motion: Motion) {
+    fn pictures(&mut self, _motion: Motion) {
         let list = self.wanted_pictures();
         let now = Instant::now();
         let there = self.pop.as_ref().map_or(Duration::ZERO, |s| s.glass.left(now));
-        let delay = if self.sheet.is_some() { motion.content_out() / 2 } else { motion.popover().max(there) };
+        let delay = if self.sheet.is_some() { Duration::ZERO } else { there };
         match plan_thumbs(&list, self.thumbs.shows(&list), self.thumbs_at, &self.thumbs_for, now, delay) {
             ThumbPlan::Clear => {
                 self.thumbs.clear();
@@ -984,6 +984,11 @@ impl Overlay {
                 self.thumbs_for.clear();
             }
             ThumbPlan::Keep => {}
+            ThumbPlan::Wait(at) if at <= now => {
+                self.thumbs_at = None;
+                self.thumbs_for.clear();
+                self.thumbs.show(&list, 9.0 * self.scale);
+            }
             ThumbPlan::Wait(at) => {
                 if !self.thumbs.any(&list) {
                     // The windows of another app, whose panel this was a moment ago.
