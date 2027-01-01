@@ -169,6 +169,7 @@ const OWN: &str = "events.json";
 const STASH: &str = "stash.json";
 const SCREEN: &str = "screen.json";
 const HABITS: &str = "habits.json";
+const ORDER: &str = "order.json";
 
 /// Where the agents of a program come from.
 #[derive(Default)]
@@ -191,6 +192,7 @@ pub struct Unsaved {
     pub stash: bool,
     pub screen: bool,
     pub habits: bool,
+    pub order: bool,
 }
 
 /// Something is being started. Until its window comes, the keyboard stays where it was, and that may be
@@ -449,6 +451,7 @@ impl App {
         st.stash.most = Some(st.cfg.feeds.remember);
         st.screen = store::load(&file(SCREEN));
         st.habits = store::load(&file(HABITS));
+        st.order = store::load(&file(ORDER));
         st.contrast = util::contrast();
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
@@ -2409,7 +2412,9 @@ impl App {
             smooth_core::tasks::pins_first(&mut st.order, &pins);
             self.pins_were.clone_from(&pins);
         }
+        let prev_order = st.order.clone();
         let mut tasks = smooth_core::tasks::arrange(&mut st.order, &pins, &pairs, &st.cfg.bar.hidden_apps);
+        let order_changed = st.order != prev_order;
         if st.cfg.bar.recent > 0 {
             for t in smooth_core::tasks::opened(&tasks, &st.tasks) {
                 st.closed.retain(|c| *c != t.id);
@@ -2437,6 +2442,10 @@ impl App {
         let new: Vec<isize> = list.iter().rev().map(|w| w.hwnd).filter(|h| !st.opened.contains(h)).collect();
         st.opened.extend(new);
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
+        if order_changed {
+            self.unsaved.order = true;
+            self.after(Tick::Save, 500);
+        }
         self.recent.retain(|h| wins::exists(*h));
         for h in self.switch_all.clone() {
             if !self.st.wins.iter().any(|w| w.hwnd == h) {
@@ -3672,6 +3681,9 @@ impl App {
         if u.habits {
             ok &= to.save(file(HABITS), &st.habits).is_ok();
         }
+        if u.order {
+            ok &= to.save(file(ORDER), &st.order).is_ok();
+        }
         if !ok {
             // The disk may be full or busy; what is not written yet is not forgotten.
             self.unsaved = u;
@@ -3688,6 +3700,7 @@ impl App {
             Some(STASH) => u.stash = true,
             Some(SCREEN) => u.screen = true,
             Some(HABITS) => u.habits = true,
+            Some(ORDER) => u.order = true,
             _ => return,
         }
         self.after(Tick::Save, 30_000);
