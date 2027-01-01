@@ -1233,7 +1233,12 @@ impl Surface {
         let Some(to) = icon else { return self.glass.fade_out(out) };
         self.page.leave(out)?;
         self.glass.move_to(to, motion.retreat())?;
-        self.glass.fade_out(self.glass.left(Instant::now()))
+        let total = self.glass.left(Instant::now());
+        if total.is_zero() {
+            return self.glass.fade_out(out);
+        }
+        // Keep the glass visible while it shrinks back toward the folder icon, then fade as it lands.
+        self.glass.fade_out_after(total.mul_f32(0.4), total.mul_f32(0.6))
     }
     /// Show `what` at `r`. Paints only when `dirty` touches what is shown.
     pub fn update(&mut self, cx: &Cx, what: &What, r: Rect, dirty: u32, spring: Option<Spring>) -> Result<()> {

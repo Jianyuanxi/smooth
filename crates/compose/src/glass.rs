@@ -438,15 +438,21 @@ impl Glass {
     /// Appear in place. On its way out it turns around where it is.
     pub fn fade_in(&self, time: Duration) -> Result<()> {
         let from = (!self.leaving()).then_some(0.0);
+        if from.is_some() && !time.is_zero() {
+            self.root.SetOpacity(0.0)?;
+        }
         self.visible.set(true);
         self.fade_until.set(None);
         self.root.SetIsVisible(true)?;
         fade(&self.root, from, 1.0, time, Duration::ZERO)
     }
     pub fn fade_out(&self, time: Duration) -> Result<()> {
+        self.fade_out_after(Duration::ZERO, time)
+    }
+    pub fn fade_out_after(&self, delay: Duration, time: Duration) -> Result<()> {
         self.visible.set(false);
-        self.fade_until.set(Some(Instant::now() + time));
-        fade(&self.root, None, 0.0, time, Duration::ZERO)
+        self.fade_until.set(Some(Instant::now() + delay + time));
+        fade(&self.root, None, 0.0, time, delay)
     }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {
