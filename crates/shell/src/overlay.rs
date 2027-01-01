@@ -111,7 +111,9 @@ pub fn place_of(st: &State, sh: &Shared, ctx: Ctx, p: &Panel, apps: Option<Rect>
             let right = p.from.right() + gap;
             let left = p.from.x - s.0 - gap;
             let x = if (!st.rtl && right + s.0 <= ctx.w - 8.0) || left < 8.0 { right.min(ctx.w - s.0 - 8.0).max(8.0) } else { left.max(8.0) };
-            let y = (p.from.y - 7.0).clamp(8.0, (ctx.h - s.1 - 8.0).max(8.0));
+            let top = if st.cfg.bar.edge == Edge::Top { layout::strip(st) + 4.0 } else { 8.0 };
+            let bottom = if st.cfg.bar.edge == Edge::Bottom { ctx.h - layout::strip(st) - 4.0 } else { ctx.h - 8.0 };
+            let y = (p.from.y - 7.0).clamp(top, (bottom - s.1).max(top));
             rect(x, y, s.0, s.1)
         }
         What::Menu(_) => layout::at(st, ctx, p.from.x, p.from.y, s),
