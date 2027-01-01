@@ -408,6 +408,10 @@ pub struct App {
     memory: Memory,
     /// The pins the order of the apps was made for.
     pins_were: Vec<String>,
+    /// Saved taskbar order waiting for the first app list so window IDs match before pruning.
+    saved_order: Vec<String>,
+    /// Whether `order.json` provided an initial order on startup.
+    had_saved_order: bool,
     quit: bool,
 }
 
@@ -452,6 +456,8 @@ impl App {
         st.screen = store::load(&file(SCREEN));
         st.habits = store::load(&file(HABITS));
         st.order = store::load(&file(ORDER));
+        let saved_order = st.order.clone();
+        let had_saved_order = !saved_order.is_empty();
         st.contrast = util::contrast();
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
@@ -568,6 +574,8 @@ impl App {
             devices: Devices { watched: false, fresh: false, next: Instant::now() },
             memory: store::load(&crate::update::memory_file()),
             pins_were: vec![],
+            saved_order,
+            had_saved_order,
             quit: false,
         };
         a.tidy();
@@ -1783,6 +1791,9 @@ impl App {
                 }
                 st.apps = v;
                 self.mend_pins();
+                if first && !self.saved_order.is_empty() {
+                    self.st.order = std::mem::take(&mut self.saved_order);
+                }
                 self.windows();
                 self.refresh_search();
                 self.dirty |= topic::APPS | topic::SEARCH;
@@ -2409,7 +2420,9 @@ impl App {
         if st.cfg.bar.pins.is_none() && self.pins_were != pins {
             // The taskbar's pins arrive after the first look at the windows, and again with better ids. An arrangement
             // of one's own is in the settings.
-            smooth_core::tasks::pins_first(&mut st.order, &pins);
+            if !self.had_saved_order {
+                smooth_core::tasks::pins_first(&mut st.order, &pins);
+            }
             self.pins_were.clone_from(&pins);
         }
         let prev_order = st.order.clone();
@@ -2442,7 +2455,7 @@ impl App {
         let new: Vec<isize> = list.iter().rev().map(|w| w.hwnd).filter(|h| !st.opened.contains(h)).collect();
         st.opened.extend(new);
         (st.wins, st.owner, st.tasks) = (list, owner, tasks);
-        if order_changed {
+        if order_changed && !st.apps.is_empty() {
             self.unsaved.order = true;
             self.after(Tick::Save, 500);
         }
