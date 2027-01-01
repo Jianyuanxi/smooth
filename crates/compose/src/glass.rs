@@ -454,6 +454,14 @@ impl Glass {
         self.fade_until.set(Some(Instant::now() + delay + time));
         fade(&self.root, None, 0.0, time, delay)
     }
+    /// Fade the 1px rim in slightly after the backdrop warms up so unfolding glass never flashes a bare outline.
+    pub fn fade_rim(&self, delay: Duration, time: Duration) -> Result<()> {
+        if time.is_zero() {
+            return Ok(());
+        }
+        self.rim.SetOpacity(0.0)?;
+        fade(&self.rim, Some(0.0), 1.0, time, delay)
+    }
     /// On its way out, but still to be seen.
     pub fn leaving(&self) -> bool {
         self.fade_until.get().is_some()

@@ -1221,6 +1221,7 @@ impl Surface {
         } else {
             if let Some(from) = icon.filter(|_| !cx.motion.reduced) {
                 self.glass.move_to(from, None)?;
+                self.glass.fade_rim(Duration::from_millis(55), cx.motion.content_in())?;
             }
             self.page.enter(cx.motion, self.glass.anchor())?;
         }
