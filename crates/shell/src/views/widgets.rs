@@ -739,10 +739,10 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
                 return;
             }
         }
-        // The window manager keeps the last picture of it, which covers this. One that was never open has none.
-        if let Some(id) = ui.st.owner.get(&w.hwnd) {
-            ui.picture(&IconRef::App(id.clone()), shot.center(40.0, 40.0));
-        }
+    }
+    // Draw the app icon beneath the DWM thumbnail so minimized, cloaked, or unrendered windows never appear blank/black.
+    if let Some(id) = ui.st.owner.get(&w.hwnd) {
+        ui.picture(&IconRef::App(id.clone()), shot.center(40.0, 40.0));
     }
     ui.out.thumbs.push((w.hwnd, shot));
 }
