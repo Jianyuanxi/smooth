@@ -439,18 +439,14 @@ impl App {
         }
         let spot = hit.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(s, _)| s.clone());
         if self.shown.menu.is_some() {
-            match hit {
-                Some((_, Slot::Menu, Some(place))) => {
-                    if let Some((s, r)) = self.screens[n].spot(Slot::Menu, place).map(|(s, r)| (s.clone(), r)) {
-                        if let Act::Open(What::Menu(m)) = s.act {
-                            self.open_submenu(What::Menu(m), self.screens[n].m.id, r.inset(-7.0, 0.0));
-                        } else {
-                            self.close_submenu();
-                        }
+            if let Some((_, Slot::Menu, Some(place))) = hit {
+                if let Some((s, r)) = self.screens[n].spot(Slot::Menu, place).map(|(s, r)| (s.clone(), r)) {
+                    if let Act::Open(What::Menu(m)) = s.act {
+                        self.open_submenu(What::Menu(m), self.screens[n].m.id, r.inset(-7.0, 0.0));
+                    } else {
+                        self.close_submenu();
                     }
                 }
-                Some((_, Slot::Menu, None)) => self.close_submenu(),
-                _ => {}
             }
         }
         win::text_cursor(spot.as_ref().is_some_and(|s| s.role == Role::Field));
