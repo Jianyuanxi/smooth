@@ -1441,6 +1441,7 @@ impl App {
         self.ask_keyboard(keyboard::Ask::Choose(window, id));
     }
     /// The next one for the window in front, or the one before.
+    #[allow(dead_code)]
     pub fn next_layout(&mut self, by: i32) {
         self.ask_keyboard(keyboard::Ask::Next(wins::foreground(), by));
     }

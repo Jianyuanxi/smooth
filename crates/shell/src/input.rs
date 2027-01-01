@@ -1149,8 +1149,7 @@ impl App {
             _ => {}
         }
         let island = self.screens[n].surface(slot).and_then(|s| if let What::Island(i) = s.what { Some(i) } else { None });
-        let keyboard = place.and_then(|p| self.screens[n].spot(slot, p)).is_some_and(|(s, _)| matches!(s.act, Act::Open(What::Menu(Menu::Keyboard))));
-        if island == Some(Island::Desktops) || island.is_some() && !keyboard && self.st.cfg.bar.scrolling == Scrolling::Desktops {
+        if island == Some(Island::Desktops) || island.is_some() && self.st.cfg.bar.scrolling == Scrolling::Desktops {
             // Down is on to the next one, as in a list.
             let steps = self.steps.turn(turn.delta, turn.fine, Instant::now());
             return self.next_desk(-steps as isize);
@@ -1159,17 +1158,9 @@ impl App {
             VolumeWheel::PillAndStatus => matches!(island, Some(Island::Pill | Island::Status)),
             VolumeWheel::AllIslands | VolumeWheel::WholeEdge => island.is_some(),
         };
-        if self.st.cfg.bar.scrolling == Scrolling::Volume && (volume_here || keyboard) {
+        if self.st.cfg.bar.scrolling == Scrolling::Volume && volume_here {
             // Fine wheels send many small steps.
             self.turned += turn.delta;
-            if keyboard {
-                let steps = self.turned / 120;
-                if steps != 0 {
-                    self.turned -= steps * 120;
-                    self.next_layout(-steps);
-                }
-                return;
-            }
             let steps = self.turned / 60;
             if steps != 0 {
                 self.turned -= steps * 60;
