@@ -487,10 +487,12 @@ pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, no_de
     ui.p.contours(&[cone], cone_box, col);
     if no_device {
         let bx = cx + 4.2;
-        ui.p.circle(bx, cy, 3.9, ui.c.bad);
+        let bg = if ui.c.edge.is_some() { col } else { ui.c.text };
+        let fg = if ui.c.dark { smooth_core::color::rgb(0x111114) } else { Color::WHITE };
+        ui.p.circle(bx, cy, 3.9, bg);
         let h = 1.65;
-        ui.p.line((bx - h, cy - h), (bx + h, cy + h), 1.35, Color::WHITE);
-        ui.p.line((bx + h, cy - h), (bx - h, cy + h), 1.35, Color::WHITE);
+        ui.p.line((bx - h, cy - h), (bx + h, cy + h), 1.35, fg);
+        ui.p.line((bx + h, cy - h), (bx - h, cy + h), 1.35, fg);
         return;
     }
     let m = mute_anim.clamp(0.0, 1.0);
