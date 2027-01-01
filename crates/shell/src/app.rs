@@ -1195,6 +1195,20 @@ impl App {
                 if !on && self.tray_click.is_some() {
                     return;
                 }
+                // Hovering a tray icon (e.g. QQ unread preview) can pop up a transient window owned by that app.
+                // Keep the tray panel open and track that popup instead of dismissing the panel on focus loss.
+                if !on && self.tray_in_panel() {
+                    let front = wins::foreground();
+                    if front != 0 && front != h && !wins::stays(front) {
+                        if let Some((tw, tpid)) = self.tray_hover.owner() {
+                            if wins::pid(util::hwnd(front)) == tpid {
+                                self.begin_tray_menu(h, tw, tpid);
+                                self.tray_foreground(false);
+                                return;
+                            }
+                        }
+                    }
+                }
                 // Clicking anywhere else closes what is open. If it is on another screen, the keyboard has only gone there.
                 let here = |p: &Option<Panel>| p.as_ref().is_some_and(|p| self.screen(p.monitor).is_none_or(|s| s.input == h));
                 // What is in the middle of the screen is a window of its own, and stays next to the others.
