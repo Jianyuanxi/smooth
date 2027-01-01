@@ -474,7 +474,14 @@ fn symbol_text(st: &State, s: Symbol) -> Option<String> {
         Symbol::Camera => Some(pair(tr("Camera in use"), st.app_name(st.in_use.camera.first()?))),
         Symbol::Network if st.net.flight => Some([tr("Airplane mode"), &st.net.name].join(" ").trim_end().to_string()),
         Symbol::Network if st.net.name.is_empty() => Some(tr("Not connected").to_string()),
-        Symbol::Network => Some(st.net.name.clone()),
+        Symbol::Network => {
+            let mut out = st.net.name.clone();
+            if let Some(w) = st.net.networks.iter().find(|w| w.connected && !w.ssid.is_empty() && !w.ssid.eq_ignore_ascii_case(&out)) {
+                out.push('\n');
+                out.push_str(&w.ssid);
+            }
+            Some(out)
+        }
         Symbol::Sound if st.sound.muted => Some(tr("Muted").to_string()),
         Symbol::Sound => Some(format!("{} {}", tr("Volume"), percent(st.sound.volume))),
         Symbol::Battery => st.battery.as_ref().map(|b| smooth_core::i18n::percent(b.percent) + comma() + &super::quick::battery(b)),
