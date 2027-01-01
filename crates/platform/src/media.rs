@@ -82,6 +82,7 @@ pub enum Cmd {
     Seek(f64),
     Repeat(Repeat),
     Shuffle(bool),
+    PlayMode { shuffle: bool, repeat: Repeat },
     /// Follow the one in this place.
     Source(usize),
     Players,
@@ -430,6 +431,15 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                         })
                         .map(|_| ()),
                     Some(Cmd::Shuffle(on)) => s.TryChangeShuffleActiveAsync(on).map(|_| ()),
+                    Some(Cmd::PlayMode { shuffle, repeat }) => {
+                        let _ = s.TryChangeShuffleActiveAsync(shuffle);
+                        s.TryChangeAutoRepeatModeAsync(match repeat {
+                            Repeat::Off => MediaPlaybackAutoRepeatMode::None,
+                            Repeat::All => MediaPlaybackAutoRepeatMode::List,
+                            Repeat::One => MediaPlaybackAutoRepeatMode::Track,
+                        })
+                        .map(|_| ())
+                    }
                     _ => Ok(()),
                 };
                 if !(news.song || again || song.0.is_empty()) && song.2.is_none() {
