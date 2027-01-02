@@ -2394,9 +2394,13 @@ impl App {
                 st.profiles.contains_key(&w.aumid)
             };
             let id = own.unwrap_or_else(|| {
+                let saved = (!w.aumid.is_empty()).then(|| st.order.iter().chain(&self.saved_order).find(|o| o.eq_ignore_ascii_case(&w.aumid)).map(String::as_str)).flatten();
                 let app = match smooth_core::tasks::match_window(&w.aumid, &w.exe, &w.title, was, &apps, &shared) {
                     Some(i) if profile(apps[i].0) => &w.aumid,
                     Some(i) => apps[i].0,
+                    // Before the async app list finishes loading, match saved AUMIDs directly so the
+                    // first frame already renders in the persisted order without jumping later.
+                    None if let Some(id) = saved => id,
                     // A pinned program that is not in the app list goes by its path.
                     None if !w.exe.is_empty() => &w.exe,
                     None => &w.aumid,
