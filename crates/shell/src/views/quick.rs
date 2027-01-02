@@ -741,10 +741,10 @@ pub fn body(ui: &mut Ui, q: Quick) {
                 let mut r = r.inset(12.0, 0.0);
                 ui.p.icon(g::WIFI[(w.signal as usize / 25).clamp(1, 4)], r.cut_left(20.0), 16.0, if w.connected { c.accent } else { c.text });
                 r.cut_left(12.0);
-                if w.connected || w.known {
+                if w.connected {
                     let info = r.cut_right(28.0).center(26.0, 26.0);
                     ui.plate(info, 8.0, c.well);
-                    ui.icon_button(info, g::SETTINGS, tr("Network settings"), Act::Url("ms-settings:network-wifi".into())).tip = Some(tr("Network settings").into());
+                    ui.icon_button(info, g::INFO, tr("Network settings"), Act::Url("ms-settings:network-wifi".into())).tip = Some(tr("Network settings").into());
                     r.cut_right(8.0);
                 }
                 if w.secure {
