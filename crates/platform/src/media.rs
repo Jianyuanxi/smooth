@@ -82,7 +82,10 @@ pub enum Cmd {
     Seek(f64),
     Repeat(Repeat),
     Shuffle(bool),
-    PlayMode { shuffle: bool, repeat: Repeat },
+    PlayMode {
+        shuffle: bool,
+        repeat: Repeat,
+    },
     /// Follow the one in this place.
     Source(usize),
     Players,
