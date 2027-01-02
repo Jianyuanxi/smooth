@@ -526,12 +526,13 @@ pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, no_de
 }
 
 /// Clean full-pill duotone battery without bolt overlay (10.6px tall, 1.5px stroke, centered on `r.cy()`).
-pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, _text_col: Color, _charge_anim: f32) {
+/// Outer shell and terminal stay in regular foreground color; only the inner charge fill reflects state color.
+pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color, _charge_anim: f32) {
     let body = rect(r.x + 0.5, r.cy() - 5.3, 18.0, 10.6);
-    ui.p.fill(body, 5.3, col.alpha(0.18));
-    ui.p.stroke(body, 5.3, 1.5, col.alpha(0.62));
+    ui.p.fill(body, 5.3, text_col.alpha(0.14));
+    ui.p.stroke(body, 5.3, 1.5, text_col);
     // Positive terminal dot.
-    ui.p.circle(body.right() + 2.0, r.cy(), 1.25, col.alpha(0.68));
+    ui.p.circle(body.right() + 2.0, r.cy(), 1.25, text_col);
     let inner = body.inset(2.1, 2.1);
     let pct = (b.percent as f32 / 100.0).clamp(0.0, 1.0);
     if b.percent > 0 {
