@@ -286,6 +286,13 @@ fn place(t: &Tree, v: &IUnknown, at: Rect, radius: f32) -> Result<IDCompositionV
         let page = t.dev.CreateVisual()?;
         page.SetTransform2(&Matrix3x2::translation(at.x, at.y))?;
         page.SetClip(&clip)?;
+        // Smoothly fade newly appearing thumbnails on the GPU compositor thread so switching previews feels fluid.
+        if let (Ok(effect), Ok(anim)) = (t.dev.CreateEffectGroup(), t.dev.CreateAnimation()) {
+            let d = 0.14_f32;
+            if anim.AddCubic(0.0, 0.0, 3.0 / d, -3.0 / (d * d), 1.0 / (d * d * d)).is_ok() && anim.End(d as f64, 1.0).is_ok() && effect.SetOpacity(&anim).is_ok() {
+                let _ = page.SetEffect(&effect);
+            }
+        }
         page.AddVisual(&v, false, None)?;
         t.host.AddVisual(&page, false, None)?;
         Ok(page)
