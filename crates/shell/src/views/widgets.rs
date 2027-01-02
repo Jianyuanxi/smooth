@@ -740,8 +740,8 @@ fn preview(ui: &mut Ui, w: &Win, r: Rect, closes: bool, player: Option<&Player>)
             }
         }
     }
-    // Draw the app icon for minimized or off-desktop windows (whose DWM thumbnails are skipped to prevent black boxes).
-    if w.minimized || ui.st.away.contains(&w.hwnd) {
+    // Draw the app icon for off-desktop cloaked windows (whose DWM thumbnails are unavailable).
+    if ui.st.away.contains(&w.hwnd) {
         if let Some(id) = ui.st.owner.get(&w.hwnd) {
             ui.picture(&IconRef::App(id.clone()), shot.center(40.0, 40.0));
         }

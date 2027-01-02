@@ -83,7 +83,7 @@ pub fn draw(ui: &mut Ui) {
         ui.text(&win.title, t, 12.0, if on { 600 } else { 400 }, if on { c.text } else { c.dim });
         let shot = rect(r.x + 7.0, r.y + 30.0, r.w - 14.0, r.h - 37.0);
         ui.plate(shot, 11.0, c.card);
-        if win.minimized || st.away.contains(hwnd) {
+        if st.away.contains(hwnd) {
             ui.picture(&IconRef::App(id), shot.center(48.0, 48.0));
         }
         ui.out.thumbs.push((*hwnd, shot));

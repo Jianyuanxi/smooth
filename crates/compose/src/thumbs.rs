@@ -6,7 +6,6 @@ use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::DirectComposition::*;
 use windows::Win32::Graphics::Dwm::*;
 use windows::Win32::System::LibraryLoader::*;
-use windows::Win32::UI::WindowsAndMessaging::IsIconic;
 use windows_numerics::Matrix3x2;
 
 type Shared = unsafe extern "system" fn(HWND, HWND, u32, *const DWM_THUMBNAIL_PROPERTIES, *mut c_void, *mut *mut c_void, *mut isize) -> HRESULT;
@@ -195,11 +194,11 @@ impl Thumbs {
         let win = self.win;
         let source = HWND(src as _);
         unsafe {
-            // Minimized or cloaked (suspended/off-desktop) GPU-accelerated windows often have discarded
-            // swapchains, causing DWM thumbnails to paint solid black over the app icon fallback.
+            // Cloaked (suspended/off-desktop) windows have no live DWM surface; skip them so the app icon shows instead.
+            // Keep minimized (`IsIconic`) windows enabled: DWM retains their last rendered frame just like native Win11.
             let mut cloaked = 0u32;
             let is_cloaked = DwmGetWindowAttribute(source, DWMWA_CLOAKED, &mut cloaked as *mut _ as *mut c_void, size_of::<u32>() as u32).is_ok() && cloaked != 0;
-            if IsIconic(source).as_bool() || is_cloaked {
+            if is_cloaked {
                 return None;
             }
             let plain = DwmRegisterThumbnail(win, source).ok()?;
