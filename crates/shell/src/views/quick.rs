@@ -752,7 +752,7 @@ pub fn body(ui: &mut Ui, q: Quick) {
                     ui.spot(r, &w.ssid, 12.0, act).role = Role::Radio(w.connected);
                 }
                 let mut r = r.inset(12.0, 0.0);
-                super::bar::draw_wifi(ui, r.cut_left(22.0), (w.signal as u8 / 25).clamp(1, 4), if w.connected { c.accent } else { c.text }, true);
+                super::bar::draw_wifi(ui, r.cut_left(22.0), (w.signal as u8).div_ceil(25).clamp(1, 4), if w.connected { c.accent } else { c.text }, true);
                 r.cut_left(12.0);
                 if w.secure {
                     ui.p.icon(g::LOCK, r.cut_right(18.0), 11.0, c.faint);

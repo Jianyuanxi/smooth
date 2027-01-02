@@ -454,14 +454,14 @@ pub fn device_color(percent: u8, c: &Palette) -> Color {
     }
 }
 
-/// Rounded duotone Wi-Fi icon with 4-tier signal strength gradation (10.6px tall, 1.5px stroke).
+/// Rounded duotone Wi-Fi icon with 4-tier signal strength gradation (dot + 3 waves, matching Win11).
 pub(super) fn draw_wifi(ui: &Ui, r: Rect, bars: u8, col: Color, online: bool) {
-    let (px, py) = (r.cx(), r.cy() + 4.4);
-    let track = col.alpha(0.24);
+    let (px, py) = (r.cx(), r.cy() + 4.3);
+    let track = col.alpha(0.28);
     ui.p.circle(px, py - 0.3, 1.35, if bars >= 1 && online { col } else { track });
-    for (tier, radius) in [(2u8, 4.0f32), (3, 6.8), (4, 9.6)] {
+    for (tier, radius) in [(2u8, 3.9f32), (3, 6.6), (4, 9.4)] {
         let active = online && bars >= tier;
-        ui.p.arc(px, py, radius, 1.5, 0.875, 1.125, if active { col } else { track });
+        ui.p.arc(px, py, radius, 1.45, 0.875, 1.125, if active { col } else { track });
     }
     if !online {
         ui.p.line((px - 5.4, r.cy() - 4.8), (px + 5.4, r.cy() + 4.8), 1.5, col);
@@ -525,19 +525,30 @@ pub(super) fn draw_volume(ui: &Ui, r: Rect, vol_anim: f32, mute_anim: f32, no_de
     }
 }
 
-/// Clean full-pill duotone battery without bolt overlay (10.6px tall, 1.5px stroke, centered on `r.cy()`).
-/// Outer shell and terminal stay in regular foreground color; only the inner charge fill reflects state color.
+/// Style E battery: refined 1.2px charcoal shell + generous breathing gap + muted Morandi state fills.
 pub(super) fn draw_battery(ui: &Ui, r: Rect, b: &smooth_platform::power::Battery, col: Color, text_col: Color, _charge_anim: f32) {
-    let body = rect(r.x + 0.5, r.cy() - 5.3, 18.0, 10.6);
-    ui.p.fill(body, 5.3, text_col.alpha(0.14));
-    ui.p.stroke(body, 5.3, 1.5, text_col);
+    let body = rect(r.x + 0.5, r.cy() - 5.3, 18.2, 10.6);
+    let shell = text_col.alpha(0.80);
+    ui.p.fill(body, 5.3, text_col.alpha(0.06));
+    ui.p.stroke(body, 5.3, 1.2, shell);
     // Positive terminal dot.
-    ui.p.circle(body.right() + 2.0, r.cy(), 1.25, text_col);
-    let inner = body.inset(2.1, 2.1);
+    ui.p.circle(body.right() + 2.0, r.cy(), 1.15, shell);
+    let inner = body.inset(2.4, 2.4);
     let pct = (b.percent as f32 / 100.0).clamp(0.0, 1.0);
     if b.percent > 0 {
-        let fw = (inner.w * pct).max(4.0);
-        ui.p.fill(rect(inner.x, inner.y, fw, inner.h), 3.2, col);
+        let fill = if col == text_col {
+            text_col.alpha(0.86)
+        } else if b.percent <= 10 && !b.plugged {
+            smooth_core::color::rgb(if ui.c.dark { 0xF26D6D } else { 0xC94444 }).alpha(0.94)
+        } else if b.saver {
+            smooth_core::color::rgb(if ui.c.dark { 0xF5B841 } else { 0xCC8A26 }).alpha(0.94)
+        } else if b.charging && b.percent < 100 {
+            smooth_core::color::rgb(if ui.c.dark { 0x3DD68C } else { 0x2B9A66 }).alpha(0.94)
+        } else {
+            text_col.alpha(0.86)
+        };
+        let fw = (inner.w * pct).max(3.6);
+        ui.p.fill(rect(inner.x, inner.y, fw, inner.h), inner.h / 2.0, fill);
     }
 }
 
