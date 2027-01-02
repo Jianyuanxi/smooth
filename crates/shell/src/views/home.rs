@@ -303,25 +303,18 @@ fn media(ui: &mut Ui, r: Rect) {
         let back = tabs(st).first().copied().unwrap_or_default();
         ui.icon_button(b, g::TEXT, tr("Lyrics"), Act::Tab(if on { back } else { Tab::Lyrics })).role = Role::Toggle(on);
     }
+    let mut mode_toast: Option<(Rect, &str, f32)> = None;
     if t.can_repeat || t.can_shuffle {
         use smooth_platform::media::{Cmd, Repeat};
         let (mode, next_cmd, label, active) = if t.shuffle {
             (PlayMode::Shuffle, Cmd::PlayMode { shuffle: false, repeat: Repeat::Off }, tr("Shuffle"), true)
         } else if t.repeat == Repeat::One {
-            let next = if t.can_shuffle {
-                Cmd::PlayMode { shuffle: true, repeat: Repeat::All }
-            } else {
-                Cmd::PlayMode { shuffle: false, repeat: Repeat::Off }
-            };
+            let next = if t.can_shuffle { Cmd::PlayMode { shuffle: true, repeat: Repeat::All } } else { Cmd::PlayMode { shuffle: false, repeat: Repeat::Off } };
             (PlayMode::RepeatOne, next, tr("Repeat one"), true)
         } else if t.repeat == Repeat::All {
             (PlayMode::RepeatAll, Cmd::PlayMode { shuffle: false, repeat: Repeat::One }, tr("Repeat all"), true)
         } else {
-            let next = if t.can_repeat {
-                Cmd::PlayMode { shuffle: false, repeat: Repeat::All }
-            } else {
-                Cmd::PlayMode { shuffle: true, repeat: Repeat::Off }
-            };
+            let next = if t.can_repeat { Cmd::PlayMode { shuffle: false, repeat: Repeat::All } } else { Cmd::PlayMode { shuffle: true, repeat: Repeat::Off } };
             (PlayMode::Off, next, tr("Repeat off"), false)
         };
         let b = top.cut_right(32.0);
@@ -331,8 +324,12 @@ fn media(ui: &mut Ui, r: Rect) {
         }
         ui.p.stroke(b.inset(0.5, 0.5), 13.5, 1.0, if active { c.text.alpha(0.28) } else { c.dim.alpha(0.32) });
         let col = if active { c.text } else { c.dim };
-        let prog = st.play_mode_anim.map_or(1.0, |at| (at.elapsed().as_secs_f32() / 0.26).clamp(0.0, 1.0));
+        let elapsed = st.play_mode_anim.map(|at| at.elapsed().as_secs_f32());
+        let prog = elapsed.map_or(1.0, |e| (e / 0.44).clamp(0.0, 1.0));
         draw_play_mode(ui, b, mode, col, prog);
+        if let Some(e) = elapsed.filter(|&e| e < 1.70) {
+            mode_toast = Some((b, label, e));
+        }
         let s = ui.spot(b, label, 14.0, Act::Media(next_cmd));
         s.role = Role::Toggle(active);
         s.tip = Some(label.into());
@@ -340,6 +337,23 @@ fn media(ui: &mut Ui, r: Rect) {
     let artist = if t.artist.is_empty() { tr("Unknown artist") } else { &t.artist };
     ui.text(&t.title, rect(top.x, top.y, top.w, 21.0), 14.5, 600, c.text);
     ui.text(artist, rect(top.x, top.y + 20.0, top.w, 18.0), 12.5, 400, c.dim);
+    if let Some((b, label, e)) = mode_toast {
+        let alpha = if e < 0.16 {
+            ease_out_cubic(e / 0.16)
+        } else if e > 1.38 {
+            1.0 - ((e - 1.38) / 0.32).clamp(0.0, 1.0)
+        } else {
+            1.0
+        };
+        if alpha > 0.02 {
+            let slide = (1.0 - ease_out_cubic((e / 0.22).clamp(0.0, 1.0))) * 6.0;
+            let tw = ui.p.measure(label, 11.5, 600).ceil() + 18.0;
+            let pill = rect(b.x - tw - 6.0 + slide, b.cy() - 12.0, tw, 24.0);
+            ui.p.fill(pill, 12.0, c.solid.alpha(0.92 * alpha));
+            ui.p.stroke(pill.inset(0.5, 0.5), 11.5, 1.0, c.text.alpha(0.18 * alpha));
+            ui.center(label, pill, 11.5, 600, c.text.alpha(alpha));
+        }
+    }
     if let Some(act) = open {
         let tw = ui.p.measure(&t.title, 14.5, 600).max(ui.p.measure(artist, 12.5, 400));
         let hit = rect(top.x - 4.0, top.y, (tw + 8.0).min(top.w + 4.0), top.h);

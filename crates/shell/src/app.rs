@@ -1033,7 +1033,7 @@ impl App {
                 }
             }
             Tick::PlayModeAnim => {
-                if self.st.play_mode_anim.is_some_and(|t| t.elapsed() < Duration::from_millis(260)) {
+                if self.st.play_mode_anim.is_some_and(|t| t.elapsed() < Duration::from_millis(1700)) {
                     self.dirty |= topic::MEDIA;
                     self.after(Tick::PlayModeAnim, 16);
                 } else {
