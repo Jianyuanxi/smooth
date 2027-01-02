@@ -306,11 +306,23 @@ fn media(ui: &mut Ui, r: Rect) {
     if t.can_repeat || t.can_shuffle {
         use smooth_platform::media::{Cmd, Repeat};
         let (mode, next_cmd, label, active) = if t.shuffle {
-            (PlayMode::Shuffle, Cmd::PlayMode { shuffle: false, repeat: Repeat::All }, tr("Shuffle"), true)
+            (PlayMode::Shuffle, Cmd::PlayMode { shuffle: false, repeat: Repeat::Off }, tr("Shuffle"), true)
         } else if t.repeat == Repeat::One {
-            (PlayMode::RepeatOne, Cmd::PlayMode { shuffle: true, repeat: Repeat::All }, tr("Repeat one"), true)
+            let next = if t.can_shuffle {
+                Cmd::PlayMode { shuffle: true, repeat: Repeat::All }
+            } else {
+                Cmd::PlayMode { shuffle: false, repeat: Repeat::Off }
+            };
+            (PlayMode::RepeatOne, next, tr("Repeat one"), true)
+        } else if t.repeat == Repeat::All {
+            (PlayMode::RepeatAll, Cmd::PlayMode { shuffle: false, repeat: Repeat::One }, tr("Repeat all"), true)
         } else {
-            (PlayMode::Sequence, Cmd::PlayMode { shuffle: false, repeat: Repeat::One }, tr("Repeat all"), false)
+            let next = if t.can_repeat {
+                Cmd::PlayMode { shuffle: false, repeat: Repeat::All }
+            } else {
+                Cmd::PlayMode { shuffle: true, repeat: Repeat::Off }
+            };
+            (PlayMode::Off, next, tr("Repeat off"), false)
         };
         let b = top.cut_right(32.0);
         let b = rect(b.x, b.y - 3.0, 28.0, 28.0);
@@ -419,7 +431,8 @@ pub(super) fn transport_keys(
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum PlayMode {
-    Sequence,
+    Off,
+    RepeatAll,
     RepeatOne,
     Shuffle,
 }
@@ -446,12 +459,12 @@ fn rounded_stroke(ui: &Ui, box_r: Rect, pts: &[(f32, f32)], width: f32, col: smo
     }
 }
 
-/// Cohesive rounded vector play-mode icon (1.5px stroke): Sequence / Repeat-One / Shuffle.
+/// Cohesive rounded vector play-mode icon (1.5px stroke): Off / Repeat-All / Repeat-One / Shuffle.
 fn draw_play_mode(ui: &Ui, r: Rect, mode: PlayMode, col: smooth_core::color::Color) {
     let box_r = r.center(15.0, 15.0);
     let w = 1.45;
     match mode {
-        PlayMode::Sequence | PlayMode::RepeatOne => {
+        PlayMode::Off | PlayMode::RepeatAll | PlayMode::RepeatOne => {
             rounded_stroke(ui, box_r, &[(2.4, 6.4), (2.4, 4.9), (3.6, 3.7), (12.8, 3.7)], w, col);
             rounded_stroke(ui, box_r, &[(10.6, 1.8), (13.0, 3.7), (10.6, 5.6)], w, col);
             rounded_stroke(ui, box_r, &[(13.6, 9.6), (13.6, 11.1), (12.4, 12.3), (3.2, 12.3)], w, col);
