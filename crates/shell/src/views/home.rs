@@ -327,7 +327,8 @@ fn media(ui: &mut Ui, r: Rect) {
         let b = top.cut_right(32.0);
         let b = rect(b.x, b.y - 3.0, 28.0, 28.0);
         let col = if active { c.text } else { c.dim };
-        draw_play_mode(ui, b, mode, col);
+        let prog = st.play_mode_anim.map_or(1.0, |at| (at.elapsed().as_secs_f32() / 0.26).clamp(0.0, 1.0));
+        draw_play_mode(ui, b, mode, col, prog);
         let s = ui.spot(b, label, 14.0, Act::Media(next_cmd));
         s.role = Role::Toggle(active);
         s.tip = Some(label.into());
@@ -437,47 +438,132 @@ enum PlayMode {
     Shuffle,
 }
 
-/// Draw a rounded-cap polyline inside `box_r` (coordinates in 0..16 logical space).
-fn rounded_stroke(ui: &Ui, box_r: Rect, pts: &[(f32, f32)], width: f32, col: smooth_core::color::Color) {
+fn ease_out_cubic(t: f32) -> f32 {
+    let u = 1.0 - t.clamp(0.0, 1.0);
+    1.0 - u * u * u
+}
+
+fn span_progress(prog: f32, start: f32, end: f32) -> f32 {
+    ease_out_cubic((prog - start) / (end - start).max(0.001))
+}
+
+fn sample_arc(cx: f32, cy: f32, r: f32, a0_deg: f32, a1_deg: f32, steps: usize) -> Vec<(f32, f32)> {
+    (0..=steps)
+        .map(|i| {
+            let a = (a0_deg + (a1_deg - a0_deg) * (i as f32 / steps as f32)).to_radians();
+            (cx + r * a.cos(), cy + r * a.sin())
+        })
+        .collect()
+}
+
+fn sample_cubic(p0: (f32, f32), p1: (f32, f32), p2: (f32, f32), p3: (f32, f32), steps: usize) -> Vec<(f32, f32)> {
+    (0..=steps)
+        .map(|i| {
+            let t = i as f32 / steps as f32;
+            let mt = 1.0 - t;
+            let x = mt.powi(3) * p0.0 + 3.0 * mt.powi(2) * t * p1.0 + 3.0 * mt * t.powi(2) * p2.0 + t.powi(3) * p3.0;
+            let y = mt.powi(3) * p0.1 + 3.0 * mt.powi(2) * t * p1.1 + 3.0 * mt * t.powi(2) * p2.1 + t.powi(3) * p3.1;
+            (x, y)
+        })
+        .collect()
+}
+
+/// Draw the first `frac` (0..=1) of a rounded-cap polyline in 24×24 logical space inside `box_r`.
+fn stroke_partial(ui: &Ui, box_r: Rect, pts: &[(f32, f32)], width: f32, col: smooth_core::color::Color, frac: f32) {
+    if frac <= 0.005 || pts.len() < 2 {
+        return;
+    }
+    let sx = box_r.w / 24.0;
+    let sy = box_r.h / 24.0;
+    let scaled: Vec<(f32, f32)> = pts.iter().map(|&(x, y)| (x * sx, y * sy)).collect();
+    let total: f32 = scaled.windows(2).map(|w| (w[1].0 - w[0].0).hypot(w[1].1 - w[0].1)).sum();
+    if total < 0.01 {
+        return;
+    }
+    let mut keep = total * frac.clamp(0.0, 1.0);
     let half = width / 2.0;
-    let sx = box_r.w / 16.0;
-    let sy = box_r.h / 16.0;
-    for pair in pts.windows(2) {
-        let (x0, y0) = (pair[0].0 * sx, pair[0].1 * sy);
-        let (x1, y1) = (pair[1].0 * sx, pair[1].1 * sy);
-        let (dx, dy) = (x1 - x0, y1 - y0);
-        let len = (dx * dx + dy * dy).sqrt();
-        if len < 0.01 {
+    let mut drawn_pts = vec![scaled[0]];
+    for pair in scaled.windows(2) {
+        if keep <= 0.0 {
+            break;
+        }
+        let (x0, y0) = pair[0];
+        let (x1, y1) = pair[1];
+        let dx = x1 - x0;
+        let dy = y1 - y0;
+        let len = dx.hypot(dy);
+        if len < 0.005 {
             continue;
         }
+        let (ex, ey) = if keep >= len {
+            keep -= len;
+            (x1, y1)
+        } else {
+            let k = keep / len;
+            keep = 0.0;
+            (x0 + dx * k, y0 + dy * k)
+        };
         let (nx, ny) = (-dy / len * half, dx / len * half);
-        let quad = vec![(x0 + nx, y0 + ny), (x1 + nx, y1 + ny), (x1 - nx, y1 - ny), (x0 - nx, y0 - ny)];
+        let quad = vec![(x0 + nx, y0 + ny), (ex + nx, ey + ny), (ex - nx, ey - ny), (x0 - nx, y0 - ny)];
         ui.p.contours(&[quad], box_r, col);
+        drawn_pts.push((ex, ey));
     }
-    for &(px, py) in pts {
-        ui.p.circle(box_r.x + px * sx, box_r.y + py * sy, half, col);
+    for (px, py) in drawn_pts {
+        ui.p.circle(box_r.x + px, box_r.y + py, half, col);
     }
 }
 
-/// Cohesive rounded vector play-mode icon (1.5px stroke): Off / Repeat-All / Repeat-One / Shuffle.
-fn draw_play_mode(ui: &Ui, r: Rect, mode: PlayMode, col: smooth_core::color::Color) {
-    let box_r = r.center(15.0, 15.0);
-    let w = 1.45;
+/// Draw a small solid triangle arrowhead in 24×24 logical space, scaling in smoothly with `pop` (0..=1).
+fn draw_arrowhead(ui: &Ui, box_r: Rect, tri: [(f32, f32); 3], pop: f32, col: smooth_core::color::Color) {
+    if pop <= 0.02 {
+        return;
+    }
+    let sx = box_r.w / 24.0;
+    let sy = box_r.h / 24.0;
+    let cx = (tri[0].0 + tri[1].0 + tri[2].0) / 3.0;
+    let cy = (tri[0].1 + tri[1].1 + tri[2].1) / 3.0;
+    let sc = 0.45 + 0.55 * pop;
+    let pts: Vec<(f32, f32)> = tri.iter().map(|&(x, y)| ((cx + (x - cx) * sc) * sx, (cy + (y - cy) * sc) * sy)).collect();
+    ui.p.contours(&[pts], box_r, col.alpha(col.a * pop));
+}
+
+/// Apple Music style rounded-arc vector play-mode icon (Style B) with smooth draw-in transition.
+fn draw_play_mode(ui: &Ui, r: Rect, mode: PlayMode, col: smooth_core::color::Color, prog: f32) {
+    let box_r = r.center(18.0, 18.0);
+    let w = 1.25;
     match mode {
         PlayMode::Off | PlayMode::RepeatAll | PlayMode::RepeatOne => {
-            rounded_stroke(ui, box_r, &[(2.4, 6.4), (2.4, 4.9), (3.6, 3.7), (12.8, 3.7)], w, col);
-            rounded_stroke(ui, box_r, &[(10.6, 1.8), (13.0, 3.7), (10.6, 5.6)], w, col);
-            rounded_stroke(ui, box_r, &[(13.6, 9.6), (13.6, 11.1), (12.4, 12.3), (3.2, 12.3)], w, col);
-            rounded_stroke(ui, box_r, &[(5.4, 10.4), (3.0, 12.3), (5.4, 14.2)], w, col);
+            let mut top = sample_arc(7.5, 9.5, 3.3, 180.0, 270.0, 14);
+            top.push((16.2, 6.2));
+            stroke_partial(ui, box_r, &top, w, col, span_progress(prog, 0.0, 0.72));
+            draw_arrowhead(ui, box_r, [(15.2, 4.1), (18.6, 6.2), (15.2, 8.3)], span_progress(prog, 0.52, 0.90), col);
+
+            let mut bot = sample_arc(16.5, 14.5, 3.3, 0.0, 90.0, 14);
+            bot.push((7.8, 17.8));
+            stroke_partial(ui, box_r, &bot, w, col, span_progress(prog, 0.10, 0.84));
+            draw_arrowhead(ui, box_r, [(8.8, 15.7), (5.4, 17.8), (8.8, 19.9)], span_progress(prog, 0.64, 1.0), col);
+
             if mode == PlayMode::RepeatOne {
-                ui.center("1", box_r.offset(0.0, 0.2), 7.6, 700, col);
+                let a = span_progress(prog, 0.42, 1.0);
+                if a > 0.02 {
+                    ui.center("1", box_r.offset(0.0, -0.2), 7.4, 700, col.alpha(col.a * a));
+                }
             }
         }
         PlayMode::Shuffle => {
-            rounded_stroke(ui, box_r, &[(2.2, 12.2), (5.2, 12.2), (10.4, 3.8), (13.0, 3.8)], w, col);
-            rounded_stroke(ui, box_r, &[(10.8, 1.9), (13.2, 3.8), (10.8, 5.7)], w, col);
-            rounded_stroke(ui, box_r, &[(2.2, 3.8), (5.2, 3.8), (10.4, 12.2), (13.0, 12.2)], w, col);
-            rounded_stroke(ui, box_r, &[(10.8, 10.3), (13.2, 12.2), (10.8, 14.1)], w, col);
+            // Curve 1: bottom-left -> top-right (continuous S-curve)
+            let mut c1 = vec![(4.4, 16.8)];
+            c1.extend(sample_cubic((6.4, 16.8), (10.8, 16.8), (12.2, 7.2), (16.4, 7.2), 20));
+            stroke_partial(ui, box_r, &c1, w, col, span_progress(prog, 0.0, 0.78));
+            draw_arrowhead(ui, box_r, [(15.4, 5.1), (18.8, 7.2), (15.4, 9.3)], span_progress(prog, 0.58, 0.94), col);
+
+            // Curve 2: top-left -> bottom-right (with subtle crossing gap in the center)
+            let mut c2a = vec![(4.4, 7.2)];
+            c2a.extend(sample_cubic((6.4, 7.2), (8.4, 7.2), (9.4, 9.0), (10.3, 10.4), 10));
+            let c2b = sample_cubic((12.8, 13.7), (13.8, 15.2), (14.8, 16.8), (16.4, 16.8), 10);
+            stroke_partial(ui, box_r, &c2a, w, col, span_progress(prog, 0.10, 0.48));
+            stroke_partial(ui, box_r, &c2b, w, col, span_progress(prog, 0.50, 0.88));
+            draw_arrowhead(ui, box_r, [(15.4, 14.7), (18.8, 16.8), (15.4, 18.9)], span_progress(prog, 0.68, 1.0), col);
         }
     }
 }

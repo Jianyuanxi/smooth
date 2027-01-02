@@ -655,6 +655,8 @@ pub struct State {
     pub wanted: RefCell<HashSet<String>>,
 
     pub track: Option<os::media::Track>,
+    /// Start time of the play-mode icon draw-in animation.
+    pub play_mode_anim: Option<Instant>,
     /// Since when it has been silent.
     pub silent: Option<Instant>,
     pub players: Vec<os::media::Player>,
@@ -878,6 +880,7 @@ impl State {
             icons: Default::default(),
             wanted: Default::default(),
             track: None,
+            play_mode_anim: None,
             silent: None,
             players: vec![],
             cover: None,

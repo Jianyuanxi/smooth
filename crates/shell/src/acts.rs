@@ -324,6 +324,13 @@ impl App {
                         }
                         self.dirty |= topic::MEDIA;
                     }
+                } else if let media::Cmd::PlayMode { shuffle, repeat } = c {
+                    if let Some(t) = &mut self.st.track {
+                        (t.shuffle, t.repeat) = (shuffle, repeat);
+                    }
+                    self.st.play_mode_anim = Some(Instant::now());
+                    self.dirty |= topic::MEDIA;
+                    self.after(Tick::PlayModeAnim, 16);
                 }
                 let _ = self.to.media.send(c);
             }

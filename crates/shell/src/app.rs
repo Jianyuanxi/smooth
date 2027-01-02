@@ -128,6 +128,8 @@ pub enum Tick {
     Update,
     /// What an update has left behind can go.
     Clean,
+    /// Animate the music card play-mode icon drawing in after a switch.
+    PlayModeAnim,
     Save,
     Restyle,
     /// The sliders for the place and the size of the bar are at rest.
@@ -1028,6 +1030,15 @@ impl App {
             Tick::Unhover => {
                 if self.soft {
                     self.close(false);
+                }
+            }
+            Tick::PlayModeAnim => {
+                if self.st.play_mode_anim.is_some_and(|t| t.elapsed() < Duration::from_millis(260)) {
+                    self.dirty |= topic::MEDIA;
+                    self.after(Tick::PlayModeAnim, 16);
+                } else {
+                    self.st.play_mode_anim = None;
+                    self.dirty |= topic::MEDIA;
                 }
             }
             Tick::Reveal => {
