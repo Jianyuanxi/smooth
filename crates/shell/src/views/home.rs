@@ -326,6 +326,10 @@ fn media(ui: &mut Ui, r: Rect) {
         };
         let b = top.cut_right(32.0);
         let b = rect(b.x, b.y - 3.0, 28.0, 28.0);
+        if active {
+            ui.p.fill(b, 14.0, tint.alpha(0.18));
+        }
+        ui.p.stroke(b.inset(0.5, 0.5), 13.5, 1.0, if active { c.text.alpha(0.28) } else { c.dim.alpha(0.32) });
         let col = if active { c.text } else { c.dim };
         let prog = st.play_mode_anim.map_or(1.0, |at| (at.elapsed().as_secs_f32() / 0.26).clamp(0.0, 1.0));
         draw_play_mode(ui, b, mode, col, prog);
@@ -532,7 +536,14 @@ fn draw_play_mode(ui: &Ui, r: Rect, mode: PlayMode, col: smooth_core::color::Col
     let box_r = r.center(18.0, 18.0);
     let w = 1.25;
     match mode {
-        PlayMode::Off | PlayMode::RepeatAll | PlayMode::RepeatOne => {
+        PlayMode::Off => {
+            // Sequential play (no repeat): three clean horizontal track lines with a right arrowhead on the last.
+            stroke_partial(ui, box_r, &[(4.8, 7.0), (19.2, 7.0)], w, col, span_progress(prog, 0.0, 0.65));
+            stroke_partial(ui, box_r, &[(4.8, 12.0), (19.2, 12.0)], w, col, span_progress(prog, 0.12, 0.78));
+            stroke_partial(ui, box_r, &[(4.8, 17.0), (16.4, 17.0)], w, col, span_progress(prog, 0.24, 0.86));
+            draw_arrowhead(ui, box_r, [(15.4, 14.9), (19.0, 17.0), (15.4, 19.1)], span_progress(prog, 0.62, 1.0), col);
+        }
+        PlayMode::RepeatAll | PlayMode::RepeatOne => {
             let mut top = sample_arc(7.5, 9.5, 3.3, 180.0, 270.0, 14);
             top.push((16.2, 6.2));
             stroke_partial(ui, box_r, &top, w, col, span_progress(prog, 0.0, 0.72));
